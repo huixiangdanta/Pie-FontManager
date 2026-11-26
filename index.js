@@ -2060,7 +2060,7 @@
     const old = doc.getElementById('fm-wand'); if (old) old.remove();
     const w = doc.createElement('div');
     w.id = 'fm-wand'; w.className = 'extension_container interactable'; w.tabIndex = 0;
-    w.innerHTML = `<div class="list-group-item flex-container flexGap5 interactable" tabindex="0" role="listitem"><div class="fa-fw extensionsMenuExtensionButton" style="display:inline-flex;align-items:center;justify-content:center;width:1.25em;height:1.6em;flex-shrink:0;overflow:visible;position:relative;top:.16em"><span style="display:block;flex-shrink:0;width:1.4em;height:1.4em;overflow:visible">${IC.apple.replace('viewBox="0 0 24 24"', 'viewBox="-2 -2 28 28"').replace('<svg ', '<svg style="width:100%;height:100%;display:block;overflow:visible" ')}</span></div><span>${NAME}</span></div>`;
+    w.innerHTML = `<div class="list-group-item flex-container flexGap5 interactable" tabindex="0" role="listitem"><div class="fa-fw extensionsMenuExtensionButton" style="display:inline-flex;align-items:center;justify-content:center;width:1.25em;height:1.6em;flex-shrink:0;overflow:visible;position:relative;top:.16em"><span style="display:block;flex-shrink:0;width:1.2em;height:1.2em;overflow:visible">${IC.apple.replace('viewBox="0 0 24 24"', 'viewBox="-2 -2 28 28"').replace('<svg ', '<svg style="width:100%;height:100%;display:block;overflow:visible" ')}</span></div><span>${NAME}</span></div>`;
     const go = () => { if (panel.style.display !== 'flex') openPanel(); };
     w.addEventListener('click', go);
     w.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go(); } });
@@ -2072,7 +2072,103 @@
   /* ========== 启动 ========== */
   theme(); updEnable(); updBall(); apply(); applySize(); placeBall();
   S.fonts.forEach(e => mount(e).then(() => { apply(); warm(e); UPDATE_UI(); }).catch(() => {}));
-  try { eventOn(getButtonEvent(NAME), togglePanel); } catch (e) {}
+  /* ===== 扩展页面入口（设置抽屉：打开面板 / 悬浮球 / 检查更新 / 版本号） ===== */
+  const REPO = 'huixiangdanta/Pie-FontManager', EXT_DIR = 'Pie-FontManager', VER_FALLBACK = '1.0.0';
+  let extT = 0, extTry = 0, localVer = '', remoteVer = '', extBusy = false;
+  const verNum = v => String(v || '').replace(/^v/i, '').split('.').map(n => parseInt(n, 10) || 0);
+  const verGt = (a, b) => { const x = verNum(a), y = verNum(b); for (let i = 0; i < Math.max(x.length, y.length); i++) { const d = (x[i] || 0) - (y[i] || 0); if (d) return d > 0; } return false; };
+  const getLocalVer = async () => {
+    try {
+      const r = await P.fetch(`/scripts/extensions/third-party/${EXT_DIR}/manifest.json?t=${Date.now()}`, { cache: 'no-store' });
+      if (r.ok) { const j = await r.json(); if (j && j.version) return String(j.version); }
+    } catch (e) {}
+    return '';
+  };
+  const getRemoteVer = async () => {
+    const urls = [`https://raw.githubusercontent.com/${REPO}/main/manifest.json`, `https://cdn.jsdelivr.net/gh/${REPO}@main/manifest.json`];
+    for (const u of urls) {
+      try {
+        const r = await P.fetch(`${u}?t=${Date.now()}`, { cache: 'no-store' });
+        if (r.ok) { const j = JSON.parse(await r.text()); if (j && j.version) return String(j.version); }
+      } catch (e) {}
+    }
+    return '';
+  };
+  const reqHeaders = async () => {
+    try { const c = P.SillyTavern && P.SillyTavern.getContext && P.SillyTavern.getContext(); if (c && c.getRequestHeaders) return c.getRequestHeaders(); } catch (e) {}
+    const h = { 'Content-Type': 'application/json' };
+    try { const r = await P.fetch('/csrf-token'); const j = await r.json(); h['X-CSRF-Token'] = j.token; } catch (e) {}
+    return h;
+  };
+  const doUpdate = async () => {
+    const headers = await reqHeaders();
+    for (const global of [false, true]) {
+      try {
+        const r = await P.fetch('/api/extensions/update', { method: 'POST', headers, body: JSON.stringify({ extensionName: EXT_DIR, global }) });
+        if (r.ok) return true;
+      } catch (e) {}
+    }
+    return false;
+  };
+  const ballVisible = () => !!(S.ui.ball && !S.ui.ballHidden);
+  const refreshExt = () => {
+    const box = doc.getElementById('fm-ext-settings'); if (!box) return;
+    box.querySelector('#fm-ext-ver').textContent = '当前版本 v' + String(localVer || VER_FALLBACK).replace(/^v/i, '');
+    box.querySelector('#fm-ext-ball').textContent = ballVisible() ? '关闭悬浮球' : '打开悬浮球';
+    const up = box.querySelector('#fm-ext-upd');
+    up.textContent = (remoteVer && verGt(remoteVer, localVer || VER_FALLBACK)) ? '更新到 v' + remoteVer.replace(/^v/i, '') : '检查更新';
+  };
+  const extMsg = t => { const n = doc.getElementById('fm-ext-msg'); if (n) n.textContent = t || ''; };
+  const addExtEntry = () => {
+    if (doc.getElementById('fm-ext-settings')) return true;
+    const host = doc.getElementById('extensions_settings2') || doc.getElementById('extensions_settings');
+    if (!host) return false;
+    const box = doc.createElement('div');
+    box.id = 'fm-ext-settings';
+    box.className = 'extension_container';
+    box.innerHTML = '<div class="inline-drawer"><div class="inline-drawer-toggle inline-drawer-header"><b>' + esc(NAME) + '</b><div class="inline-drawer-icon fa-solid fa-circle-chevron-down down"></div></div>'
+      + '<div class="inline-drawer-content"><div style="display:flex;flex-direction:column;gap:6px">'
+      + '<small id="fm-ext-ver" style="opacity:.7"></small>'
+      + '<div id="fm-ext-open" class="menu_button" style="margin:0">打开字体管理</div>'
+      + '<div id="fm-ext-ball" class="menu_button" style="margin:0"></div>'
+      + '<div id="fm-ext-upd" class="menu_button" style="margin:0">检查更新</div>'
+      + '<small id="fm-ext-msg" style="opacity:.7;min-height:1.2em"></small>'
+      + '</div></div></div>';
+    host.appendChild(box);
+    box.querySelector('.inline-drawer-toggle').addEventListener('click', () => later(refreshExt, 50));
+    box.querySelector('#fm-ext-open').addEventListener('click', e => { e.stopPropagation(); openPanel(); });
+    box.querySelector('#fm-ext-ball').addEventListener('click', e => {
+      e.stopPropagation();
+      if (ballVisible()) S.ui.ball = false; else { S.ui.ball = true; S.ui.ballHidden = false; }
+      updBall(); keepBall(); save();
+      if (panel.style.display === 'flex') render();
+      refreshExt();
+      extMsg(ballVisible() ? '悬浮球已打开，双击屏幕任意处可隐藏 / 显示' : '悬浮球已关闭');
+    });
+    box.querySelector('#fm-ext-upd').addEventListener('click', async e => {
+      e.stopPropagation();
+      if (extBusy) return; extBusy = true;
+      try {
+        const cur = localVer || VER_FALLBACK;
+        if (remoteVer && verGt(remoteVer, cur)) {
+          extMsg('更新中…');
+          if (await doUpdate()) { extMsg('更新完成，即将刷新页面'); later(() => P.location.reload(), 1200); }
+          else extMsg('更新失败，请检查网络，或到扩展管理页手动更新');
+        } else {
+          extMsg('检查中…');
+          const rv = await getRemoteVer();
+          if (!rv) extMsg('检查失败，请检查网络');
+          else if (verGt(rv, cur)) { remoteVer = rv; extMsg('发现新版本 v' + rv.replace(/^v/i, '') + '，再点一次即可更新'); }
+          else { remoteVer = ''; extMsg('已是最新版本'); }
+        }
+      } finally { extBusy = false; refreshExt(); }
+    });
+    getLocalVer().then(v => { localVer = v; refreshExt(); });
+    refreshExt();
+    return true;
+  };
+  const tryExt = () => { if (addExtEntry() || ++extTry > 30) return; extT = later(tryExt, 1000); };
+  tryExt();
   tryWand(); watchChat();
   let lastTheme = curTheme();
   const themeT = P.setInterval(() => {
@@ -2082,12 +2178,12 @@
   }, 1500);
 
   const cleanup = () => {
-    clearTimeout(applyT); clearTimeout(saveT); clearTimeout(toastT); clearTimeout(warmT); clearTimeout(wandT); clearInterval(themeT); clearInterval(ifrT); clearTimeout(inT); clearTimeout(ballTapT); try { mo && mo.disconnect(); } catch (x) {}
+    clearTimeout(applyT); clearTimeout(saveT); clearTimeout(toastT); clearTimeout(warmT); clearTimeout(wandT); clearTimeout(extT); clearInterval(themeT); clearInterval(ifrT); clearTimeout(inT); clearTimeout(ballTapT); try { mo && mo.disconnect(); } catch (x) {}
     P.removeEventListener('resize', onResize);
     doc.removeEventListener('pointerdown', onOutside, true);
     doc.removeEventListener('pointerup', onTap2, true);
     doc.removeEventListener('dblclick', wake, true);
-    ['fm-style', 'fm-style-top', 'fm-ui-style', 'fm-btn', 'fm-panel', 'fm-wand'].forEach(id => { const n = doc.getElementById(id); if (n) n.remove(); });
+    ['fm-style', 'fm-style-top', 'fm-ui-style', 'fm-btn', 'fm-panel', 'fm-wand', 'fm-ext-settings'].forEach(id => { const n = doc.getElementById(id); if (n) n.remove(); });
     doc.querySelectorAll('[data-fm-font]').forEach(n => n.remove());
     faces.forEach(f => { try { doc.fonts.delete(f); } catch (x) {} });
     doc.documentElement.removeAttribute('data-fm');
