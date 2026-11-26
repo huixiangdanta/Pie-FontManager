@@ -2060,7 +2060,7 @@
     const old = doc.getElementById('fm-wand'); if (old) old.remove();
     const w = doc.createElement('div');
     w.id = 'fm-wand'; w.className = 'extension_container interactable'; w.tabIndex = 0;
-    w.innerHTML = `<div class="list-group-item flex-container flexGap5 interactable" tabindex="0" role="listitem"><div class="fa-fw extensionsMenuExtensionButton" style="display:inline-flex;align-items:center;justify-content:center;width:1.25em;height:1.6em;flex-shrink:0;overflow:visible;position:relative;top:.16em"><span style="display:block;flex-shrink:0;width:1.2em;height:1.2em;overflow:visible">${IC.apple.replace('viewBox="0 0 24 24"', 'viewBox="-2 -2 28 28"').replace('<svg ', '<svg style="width:100%;height:100%;display:block;overflow:visible" ')}</span></div><span>${NAME}</span></div>`;
+    w.innerHTML = `<div class="list-group-item flex-container flexGap5 interactable" tabindex="0" role="listitem"><div class="fa-fw extensionsMenuExtensionButton" style="display:inline-flex;align-items:center;justify-content:center;width:1.25em;height:1.6em;flex-shrink:0;overflow:visible;position:relative;top:.16em"><span style="display:block;flex-shrink:0;width:1.3em;height:1.3em;overflow:visible">${IC.apple.replace('viewBox="0 0 24 24"', 'viewBox="-2 -2 28 28"').replace('<svg ', '<svg style="width:100%;height:100%;display:block;overflow:visible" ')}</span></div><span>${NAME}</span></div>`;
     const go = () => { if (panel.style.display !== 'flex') openPanel(); };
     w.addEventListener('click', go);
     w.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go(); } });
@@ -2114,6 +2114,7 @@
   const refreshExt = () => {
     const box = doc.getElementById('fm-ext-settings'); if (!box) return;
     box.querySelector('#fm-ext-ver').textContent = '当前版本 v' + String(localVer || VER_FALLBACK).replace(/^v/i, '');
+    box.querySelector('#fm-ext-sw').textContent = S.enabled ? '关闭字体管理' : '开启字体管理';
     box.querySelector('#fm-ext-ball').textContent = ballVisible() ? '关闭悬浮球' : '打开悬浮球';
     const up = box.querySelector('#fm-ext-upd');
     up.textContent = (remoteVer && verGt(remoteVer, localVer || VER_FALLBACK)) ? '更新到 v' + remoteVer.replace(/^v/i, '') : '检查更新';
@@ -2127,16 +2128,25 @@
     box.id = 'fm-ext-settings';
     box.className = 'extension_container';
     box.innerHTML = '<div class="inline-drawer"><div class="inline-drawer-toggle inline-drawer-header"><b>' + esc(NAME) + '</b><div class="inline-drawer-icon fa-solid fa-circle-chevron-down down"></div></div>'
-      + '<div class="inline-drawer-content"><div style="display:flex;flex-direction:column;gap:6px">'
-      + '<small id="fm-ext-ver" style="opacity:.7"></small>'
-      + '<div id="fm-ext-open" class="menu_button" style="margin:0">打开字体管理</div>'
-      + '<div id="fm-ext-ball" class="menu_button" style="margin:0"></div>'
+      + '<div class="inline-drawer-content"><div style="display:flex;flex-direction:column;gap:8px">'
+      + '<div style="display:flex;gap:8px">'
+      + '<div id="fm-ext-sw" class="menu_button" style="margin:0;flex:1 1 0;justify-content:center;text-align:center"></div>'
+      + '<div id="fm-ext-ball" class="menu_button" style="margin:0;flex:1 1 0;justify-content:center;text-align:center"></div>'
+      + '</div>'
+      + '<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:4px 4px 4px 12px;border:1px solid var(--SmartThemeBorderColor, rgba(128,128,128,.4));border-radius:10px">'
+      + '<span id="fm-ext-ver" style="opacity:.8"></span>'
       + '<div id="fm-ext-upd" class="menu_button" style="margin:0">检查更新</div>'
+      + '</div>'
       + '<small id="fm-ext-msg" style="opacity:.7;min-height:1.2em"></small>'
       + '</div></div></div>';
     host.appendChild(box);
     box.querySelector('.inline-drawer-toggle').addEventListener('click', () => later(refreshExt, 50));
-    box.querySelector('#fm-ext-open').addEventListener('click', e => { e.stopPropagation(); openPanel(); });
+    box.querySelector('#fm-ext-sw').addEventListener('click', e => {
+      e.stopPropagation();
+      S.enabled = !S.enabled; apply(); save(); updEnable();
+      refreshExt();
+      extMsg(S.enabled ? '字体管理已开启' : '字体管理已关闭');
+    });
     box.querySelector('#fm-ext-ball').addEventListener('click', e => {
       e.stopPropagation();
       if (ballVisible()) S.ui.ball = false; else { S.ui.ball = true; S.ui.ballHidden = false; }
