@@ -1,0 +1,10 @@
+{
+  "display_name": "Pie•字体管理",
+  "loading_order": 10,
+  "requires": [],
+  "optional": [],
+  "js": "index.js",
+  "author": "你的名字",
+  "version": "1.0.0",
+  "homePage": "https://github.com/你的用户名/Pie-FontManager"
+}
