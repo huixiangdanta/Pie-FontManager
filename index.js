@@ -893,6 +893,8 @@
   #fm-panel .fm-rstc{justify-content:center}
   #fm-panel .fm-rstc .fl{position:relative;display:block;text-align:center}
   #fm-panel .fm-rstc .fl svg{position:absolute;right:100%;top:50%;transform:translateY(-50%);margin-right:.5em}
+  #fm-panel .fm-bar3{box-sizing:border-box;height:calc(2.95em + 2px);padding-top:0;padding-bottom:0;display:flex;align-items:center}
+  #fm-panel .fm-bar3 .fm-prw{width:100%;padding:0}
   #fm-panel .fm-bar1{box-sizing:border-box;height:calc(2.85em + 2px);padding-top:0;padding-bottom:0;display:flex;align-items:center}
   #fm-panel .fm-bar1 .fm-prw{width:100%;padding:0}
 
@@ -1242,7 +1244,7 @@
     let key = S.scope, sub = '';
     if (S.scope === 'uc') { sub = seg([['user', 'User'], ['char', 'Char']], 'ucsub', ucSub); key = ucSub; }
     const g = S.g[key];
-    const eye = S.scope === 'text' ? `<div class="fm-card" style="margin-bottom:.4em"><div class="fm-prw"><span class="fm-pl">护眼模式</span>${swH('eyesw', S.eye)}</div></div>` : '';
+    const eye = S.scope === 'text' ? `<div class="fm-card fm-bar3" style="margin-bottom:.4em"><div class="fm-prw"><span class="fm-pl">护眼模式</span>${swH('eyesw', S.eye)}</div></div>` : '';
     const chainOf = { global: [], chat: ['global'], text: ['global', 'chat'], user: ['global', 'chat', 'text'], char: ['global', 'chat', 'text'] }[key] || [];
     const inh = mergeG(...chainOf.map(k => S.g[k]));
     let params = prow(`data-g="${key}"`, g, PARAMS, inh);
@@ -2544,7 +2546,7 @@
     const box = doc.createElement('div');
     box.id = 'fm-ext-settings';
     box.className = 'extension_container';
-    box.innerHTML = '<div class="inline-drawer"><div class="inline-drawer-toggle inline-drawer-header"><span style="display:flex;align-items:center;gap:18px;background:none!important;background-color:transparent!important;border:0!important;outline:0!important;box-shadow:none!important;text-shadow:none!important;border-radius:0!important;padding:0!important;margin:0!important;color:inherit!important;-webkit-text-fill-color:currentColor!important;"><b style="background:none!important;background-color:transparent!important;border:0!important;outline:0!important;box-shadow:none!important;text-shadow:none!important;border-radius:0!important;padding:0!important;margin:0!important;color:inherit!important;-webkit-text-fill-color:currentColor!important;">' + esc(NAME) + '</b><span id="fm-ext-new" style="display:none;font-size:.8em;font-weight:700;line-height:1;opacity:.62!important;background:none!important;background-color:transparent!important;border:0!important;outline:0!important;box-shadow:none!important;text-shadow:none!important;border-radius:0!important;padding:0!important;margin:0!important;color:inherit!important;-webkit-text-fill-color:currentColor!important;">New！</span></span><div class="inline-drawer-icon fa-solid fa-circle-chevron-down down"></div></div>'
+    box.innerHTML = '<div class="inline-drawer"><div class="inline-drawer-toggle inline-drawer-header"><span style="display:flex;align-items:center;gap:32px;background:none!important;background-color:transparent!important;border:0!important;outline:0!important;box-shadow:none!important;text-shadow:none!important;border-radius:0!important;padding:0!important;margin:0!important;color:inherit!important;-webkit-text-fill-color:currentColor!important;"><b style="background:none!important;background-color:transparent!important;border:0!important;outline:0!important;box-shadow:none!important;text-shadow:none!important;border-radius:0!important;padding:0!important;margin:0!important;color:inherit!important;-webkit-text-fill-color:currentColor!important;">' + esc(NAME) + '</b><span id="fm-ext-new" style="display:none;flex:none;white-space:nowrap;font-size:.8em;font-weight:700;line-height:1;opacity:.7!important;background:none!important;background-color:transparent!important;outline:0!important;box-shadow:none!important;text-shadow:none!important;margin:0!important;color:inherit!important;color:color-mix(in srgb,currentColor 65%,transparent)!important;-webkit-text-fill-color:currentColor!important;border:1px solid currentColor!important;border-radius:999px!important;padding:2px 8px!important;">New！</span></span><div class="inline-drawer-icon fa-solid fa-circle-chevron-down down"></div></div>'
       + '<div class="inline-drawer-content"><div style="display:flex;flex-direction:column;gap:8px;padding:2px 0 12px">'
       + '<div style="display:flex;gap:8px">'
       + '<div id="fm-ext-sw" class="menu_button" style="margin:0;flex:1 1 0;justify-content:center;text-align:center"></div>'
@@ -2555,7 +2557,7 @@
       + '<div id="fm-ext-upd" class="menu_button" style="margin:0;flex:0 0 auto;white-space:nowrap">检查更新</div>'
       + '</div>'
       + '</div></div></div>';
-    if (!doc.getElementById('fm-ext-style')) { const st = doc.createElement('style'); st.id = 'fm-ext-style'; st.textContent = '#fm-ext-settings .inline-drawer-header span,#fm-ext-settings .inline-drawer-header b{background:none!important;border:0!important;box-shadow:none!important;color:inherit!important}#fm-ext-settings .inline-drawer-header span::before,#fm-ext-settings .inline-drawer-header span::after,#fm-ext-settings .inline-drawer-header b::before,#fm-ext-settings .inline-drawer-header b::after{content:none!important;display:none!important}'; doc.head.appendChild(st); }
+    if (!doc.getElementById('fm-ext-style')) { const st = doc.createElement('style'); st.id = 'fm-ext-style'; st.textContent = '#fm-ext-settings .inline-drawer-header span:not(#fm-ext-new),#fm-ext-settings .inline-drawer-header b{background:none!important;border:0!important;box-shadow:none!important;color:inherit!important}#fm-ext-settings .inline-drawer-header span::before,#fm-ext-settings .inline-drawer-header span::after,#fm-ext-settings .inline-drawer-header b::before,#fm-ext-settings .inline-drawer-header b::after{content:none!important;display:none!important}'; doc.head.appendChild(st); }
     host.appendChild(box);
     box.querySelector('.inline-drawer-toggle').addEventListener('click', () => later(refreshExt, 50));
     box.querySelector('#fm-ext-sw').addEventListener('click', e => {
