@@ -2445,6 +2445,10 @@
     return '';
   };
   const getRemoteVer = async () => {
+    try {
+      const r = await P.fetch(`https://api.github.com/repos/${REPO}/contents/manifest.json?ref=main&t=${Date.now()}`, { cache: 'no-store' });
+      if (r.ok) { const j = await r.json(); if (j && j.content) { const m = JSON.parse(decodeURIComponent(escape(atob(String(j.content).replace(/\s/g, ''))))); if (m && m.version) return String(m.version); } }
+    } catch (e) {}
     const urls = [`https://raw.githubusercontent.com/${REPO}/main/manifest.json`, `https://cdn.jsdelivr.net/gh/${REPO}@main/manifest.json`];
     for (const u of urls) {
       try {
@@ -2534,7 +2538,8 @@
         }
       } finally { extBusy = false; refreshExt(); }
     });
-    getLocalVer().then(async v => { localVer = v; refreshExt(); const rv = await getRemoteVer(); if (rv && verGt(rv, localVer || VER_FALLBACK)) { remoteVer = rv; refreshExt(); } });
+    getLocalVer().then(async v => { localVer = v; refreshExt(); const rv = await getRemoteVer(); if (rv && verGt(rv, localVer || VER_FALLBACK)) { remoteVer = rv; refreshExt(); }
+      extMsg(rv ? '仓库 v' + rv.replace(/^v/i, '') + (verGt(rv, localVer || VER_FALLBACK) ? '，有新版本' : '，已是最新') : '自动检查更新失败（读不到仓库）'); });
     refreshExt();
     return true;
   };
