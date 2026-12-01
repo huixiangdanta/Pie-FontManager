@@ -522,15 +522,15 @@
       if (f.lineColor) d.push(`text-decoration-color:${f.lineColor}`);
     } else if (f.line === 'ddash' || f.line === 'ddot') {
       /* 两条线都用同一种底纹画，粗细、花纹完全一致，间距只有一条线的宽度 */
-      const gap = th + 1, dash = Math.max(4, th * 4), hole = Math.max(3, th * 3);
+      const off0 = f.loff == null ? 0 : f.loff, gap = th + 1, dash = Math.max(4, th * 4), hole = Math.max(3, th * 3);
       const img = f.line === 'ddash' ? `linear-gradient(90deg,${col} ${dash}px,transparent ${dash}px)` : `radial-gradient(circle closest-side,${col} 90%,transparent 100%)`;
       const size = f.line === 'ddash' ? `${dash + hole}px ${th}px` : `${th * 2 + 1}px ${th}px`;
       for (let i = 0; i < 2; i++) { const y = i * (th + gap); layers.push({ img, pos: over ? `0 ${y}px` : `0 calc(100% - ${y}px)`, size, rep: 'repeat-x' }); }
-      d.push('text-decoration-line:none', 'border-top:0', 'border-bottom:0', `padding-${over ? 'top' : 'bottom'}:${off + 2 * th + gap}px`);
+      d.push('text-decoration-line:none', 'border-top:0', 'border-bottom:0', `padding-${over ? 'top' : 'bottom'}:${off0 + 2 * th + gap}px`);
     } else if (f.line === 'dotmark') {
-      const dia = Math.max(2, th * 3);
+      const dia = Math.max(2, th * 3), off0 = f.loff == null ? 0 : f.loff;
       layers.push({ img: `radial-gradient(circle closest-side,${col} 90%,transparent 100%)`, pos: over ? '0 0' : '0 100%', size: `1em ${dia}px`, rep: 'repeat-x' });
-      d.push('text-decoration-line:none', 'border-top:0', 'border-bottom:0', `padding-${over ? 'top' : 'bottom'}:${off + dia}px`);
+      d.push('text-decoration-line:none', 'border-top:0', 'border-bottom:0', `padding-${over ? 'top' : 'bottom'}:${off0 + dia}px`);
     } else if (f.line === 'box' || f.line === 'dbox') {
       d.push('text-decoration-line:none', `border:${th}px ${f.line === 'box' ? 'solid' : 'dashed'} ${col}`, 'padding-left:.25em', 'padding-right:.25em', '-webkit-box-decoration-break:clone', 'box-decoration-break:clone');
       if (f.lround === 'sq') d.push('border-radius:0'); else if (f.lround === 'rd') d.push(`border-radius:${f.lrad == null ? 6 : f.lrad}px`);
@@ -1236,7 +1236,7 @@
       ${sbp('sbSize', '状态栏字号', g.sbSize)}${sbp('sbWeight', '状态栏粗细', g.sbWeight)}
       <div class="fm-prw"><input type="text" id="fm-sbsel" placeholder="自定义状态栏选择器（选填）" value="${esc(S.sbarSel)}" autocomplete="off" spellcheck="false"></div><div class="fm-sub">自动识别聊天里插入的 HTML 块；识别不准时，可在此填 CSS 选择器（各页共用）</div></div>`;
     const selH = selRow(`data-g="${key}"`, g.sys ? SYSV : g.family);
-    const rstBar = `<div class="fm-sel" data-act="greset">${IC.reset}<span class="fl">全部恢复默认</span><span class="fp"></span><span style="visibility:hidden;display:flex">${IC.chevR}</span></div>`;
+    const rstBar = `<div class="fm-sel" data-act="greset" style="justify-content:center${S.scope === 'text' ? ';margin-bottom:.7em' : ''}">${IC.reset}<span class="fl">全部恢复默认</span></div>`;
     return ovBanner() + seg([['global', '全局'], ['chat', '聊天页'], ['text', '正文'], ['uc', '角色']], 'scope', S.scope) + sub + rstBar
       + eye + (g.sys ? `<div class="fm-dim">${selH}</div>` : selH) + params + bw + sw2;
   }
@@ -1256,7 +1256,7 @@
   const fxBlock = (k, f) => {
     const lo = f.line && f.line !== 'none', mo = f.mark && f.mark !== 'none', fr = f.line === 'box' || f.line === 'dbox';
     const c1 = `<div class="fm-card" style="margin-top:.7em">` + fxLab('划线', 'line') + chips(FXL, 'line', f.line)
-      + fxDim(lo, fxT('位置') + chips(FXP, 'lpos', f.lpos) + fxNum(k, 'lth', '线条粗细', '1px', f.lth) + fxNum(k, 'loff', '与文字距离', '3px', f.loff) + fxCol(k, 'line', '线条颜色', f.lineColor, '跟随文字')
+      + fxDim(lo, fxT('位置') + chips(FXP, 'lpos', f.lpos) + fxNum(k, 'lth', '线条粗细', '1px', f.lth) + fxNum(k, 'loff', '与文字距离', ['ddash', 'ddot', 'dotmark'].includes(f.line) ? '0px' : '3px', f.loff) + fxCol(k, 'line', '线条颜色', f.lineColor, '跟随文字')
         + (fr ? fxT('边角') + chips(FXR, 'lround', f.lround) + (f.lround === 'rd' ? fxNum(k, 'lrad', '圆角大小', '6px', f.lrad) : '') : '')) + `</div>`;
     const c2 = `<div class="fm-card" style="margin-top:.5em">` + fxLab('涂色', 'mark') + chips(FXM, 'mark', f.mark)
       + fxDim(mo, fxT('样式') + chips(FXG, 'grad', f.grad) + fxCol(k, 'mark', f.grad ? '渐变起点色' : '涂色颜色', f.markColor, '默认灰', FXDEF) + (f.grad ? fxCol(k, 'mark2', '渐变终点色', f.markColor2, '默认白', '#ffffff') : '')
@@ -1267,8 +1267,8 @@
     const A = S.colorFollow ? autoColors() : null;
     const eff = k => S.colors[k] || (A && A[k]) || '';
     const tv = eff('text');
-    const top = `<div class="fm-card"><div class="fm-prw"><span class="fm-pl">跟随酒馆</span>${swH('cfollow', S.colorFollow)}</div></div>
-      <button class="fm-rsall" data-act="crsall" style="color:var(--fg);margin:.5em 0 .3em">${IC.reset}<span>全部恢复默认</span></button>
+    const top = `<button class="fm-rsall" data-act="crsall" style="color:var(--fg);margin:.2em 0 .6em">${IC.reset}<span>全部恢复默认</span></button>
+      <div class="fm-card"><div class="fm-prw"><span class="fm-pl">跟随酒馆</span>${swH('cfollow', S.colorFollow)}</div></div>
       <div class="fm-lbr"><span>正文样式</span></div>
       <div class="fm-card"><div class="fm-c" data-c="text"><span class="pv text" style="color:${esc(tv || 'inherit')}">正文</span>${colorCtl(tv)}<button class="fm-ib sm" data-act="crs">${IC.reset}</button><span class="fm-sp"></span></div></div>`;
     const items = STYLE_ITEMS.map(([k, n]) => {
@@ -2525,7 +2525,7 @@
     const box = doc.createElement('div');
     box.id = 'fm-ext-settings';
     box.className = 'extension_container';
-    box.innerHTML = '<div class="inline-drawer"><div class="inline-drawer-toggle inline-drawer-header"><span style="display:flex;align-items:center;gap:6px"><b>' + esc(NAME) + '</b><span id="fm-ext-new" style="display:none;font-size:.72em;font-weight:700;line-height:1;padding:.22em .5em;border-radius:999px;background:#e5484d;color:#fff">New!</span></span><div class="inline-drawer-icon fa-solid fa-circle-chevron-down down"></div></div>'
+    box.innerHTML = '<div class="inline-drawer"><div class="inline-drawer-toggle inline-drawer-header"><span style="display:flex;align-items:center;gap:6px"><b>' + esc(NAME) + '</b><span id="fm-ext-new" style="display:none;font-size:.8em;font-weight:700;line-height:1;color:inherit">New!</span></span><div class="inline-drawer-icon fa-solid fa-circle-chevron-down down"></div></div>'
       + '<div class="inline-drawer-content"><div style="display:flex;flex-direction:column;gap:8px;padding:2px 0 12px">'
       + '<div style="display:flex;gap:8px">'
       + '<div id="fm-ext-sw" class="menu_button" style="margin:0;flex:1 1 0;justify-content:center;text-align:center"></div>'
