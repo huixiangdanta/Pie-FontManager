@@ -876,6 +876,12 @@
   .fm-sel .fp{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--sub);text-align:right;font-size:.98em}
   .fm-sel svg{color:var(--sub)}
   .fm-sel.mini{padding:.55em .8em;margin:.3em 0 .9em;border-radius:11px}
+  #fm-panel .fm-bar2{box-sizing:border-box;height:calc(2.95em + 2px);padding-top:0;padding-bottom:0}
+  #fm-panel .fm-rstc{justify-content:center}
+  #fm-panel .fm-rstc .fl{position:relative;display:block;text-align:center}
+  #fm-panel .fm-rstc .fl svg{position:absolute;right:100%;top:50%;transform:translateY(-50%);margin-right:.5em}
+  #fm-panel .fm-bar1{box-sizing:border-box;height:calc(2.85em + 2px);padding-top:0;padding-bottom:0;display:flex;align-items:center}
+  #fm-panel .fm-bar1 .fm-prw{width:100%;padding:0}
 
   .fm-prw{display:flex;align-items:center;gap:.5em;padding:.5em 0;border-top:1px solid var(--line)}
   .fm-prw:first-child{border-top:0}
@@ -916,7 +922,7 @@
   .fm-srow{display:flex;align-items:center;gap:.4em;margin-bottom:.5em}
   #fm-panel .fm-ebtn{flex-shrink:0;align-self:stretch;padding:0 .95em;border:1px solid var(--line);border-radius:10px;background:var(--fld);color:var(--fg);line-height:1.2;white-space:nowrap}
   .fm-n{font-weight:400;margin-left:.6em;opacity:.75}
-  #fm-panel .fm-rsall{display:flex;align-items:center;justify-content:center;gap:.5em;width:100%;margin:.2em 0 .6em;padding:.7em;background:var(--card);color:var(--sub);border-radius:12px}
+  #fm-panel .fm-rsall{display:flex;align-items:center;justify-content:center;gap:.5em;width:100%;margin:.2em 0 .6em;padding:0 .7em;box-sizing:border-box;height:calc(2.85em + 2px);background:var(--card);color:var(--sub);border-radius:12px}
   #fm-panel .fm-pri.fm-trn:disabled{opacity:1}
   .fm-trn i{display:inline-block;font-style:normal;animation:fmwave 1s ease-in-out infinite}
   @keyframes fmwave{0%,100%{transform:translateY(0);opacity:.5}50%{transform:translateY(-.2em);opacity:1}}
@@ -1214,7 +1220,7 @@
     return `<div class="fm-prw fm-p" ${attr} data-p="${p}"><span class="fm-pl">${lb}</span>
       <input type="number" inputmode="decimal" step="any" placeholder="${(phO && phO[p] != null) ? phO[p] : PDEF[p]}${u || ''}" value="${v ?? ''}"><button class="fm-ib sm" data-act="rs">${IC.reset}</button></div>`;
   }).join('')}</div>`;
-  const selRow = (attr, val, mini) => `<div class="fm-sel ${mini ? 'mini' : ''}" data-act="pick" ${attr}><span class="fl">字体</span>
+  const selRow = (attr, val, mini) => `<div class="fm-sel ${mini ? 'mini' : 'fm-bar2'}" data-act="pick" ${attr}><span class="fl">字体</span>
     <span class="fp" style="font-family:${fam1(val)}">${esc(val ? fontName(val) : '默认字体')}</span>${IC.chevR}</div>`;
   const searchBox = (id, val, ph, tk) => `<div class="fm-search">${IC.search}<input type="text" id="${id}" placeholder="${ph}" value="${esc(val)}" autocomplete="off"><button class="fm-x" data-act="sclear" data-t="${tk}">${IC.close}</button></div>`;
   const swH = (act, on) => `<div class="fm-sw ${on ? 'on' : ''}" style="margin-right:0" data-act="${act}"></div>`;
@@ -1223,7 +1229,7 @@
     let key = S.scope, sub = '';
     if (S.scope === 'uc') { sub = seg([['user', 'User'], ['char', 'Char']], 'ucsub', ucSub); key = ucSub; }
     const g = S.g[key];
-    const eye = S.scope === 'text' ? `<div class="fm-card"><div class="fm-prw"><span class="fm-pl">护眼模式</span>${swH('eyesw', S.eye)}</div></div>` : '';
+    const eye = S.scope === 'text' ? `<div class="fm-card" style="margin-bottom:.4em"><div class="fm-prw"><span class="fm-pl">护眼模式</span>${swH('eyesw', S.eye)}</div></div>` : '';
     const chainOf = { global: [], chat: ['global'], text: ['global', 'chat'], user: ['global', 'chat', 'text'], char: ['global', 'chat', 'text'] }[key] || [];
     const inh = mergeG(...chainOf.map(k => S.g[k]));
     let params = prow(`data-g="${key}"`, g, PARAMS, inh);
@@ -1236,7 +1242,7 @@
       ${sbp('sbSize', '状态栏字号', g.sbSize)}${sbp('sbWeight', '状态栏粗细', g.sbWeight)}
       <div class="fm-prw"><input type="text" id="fm-sbsel" placeholder="自定义状态栏选择器（选填）" value="${esc(S.sbarSel)}" autocomplete="off" spellcheck="false"></div><div class="fm-sub">自动识别聊天里插入的 HTML 块；识别不准时，可在此填 CSS 选择器（各页共用）</div></div>`;
     const selH = selRow(`data-g="${key}"`, g.sys ? SYSV : g.family);
-    const rstBar = `<div class="fm-sel" data-act="greset" style="justify-content:center${S.scope === 'text' ? ';margin-bottom:.7em' : ''}">${IC.reset}<span class="fl">全部恢复默认</span></div>`;
+    const rstBar = `<div class="fm-sel fm-bar2 fm-rstc" data-act="greset"${S.scope === 'text' ? ' style="margin-bottom:.4em"' : ''}><span class="fl">${IC.reset}全部恢复默认</span></div>`;
     return ovBanner() + seg([['global', '全局'], ['chat', '聊天页'], ['text', '正文'], ['uc', '角色']], 'scope', S.scope) + sub + rstBar
       + eye + (g.sys ? `<div class="fm-dim">${selH}</div>` : selH) + params + bw + sw2;
   }
@@ -1268,7 +1274,7 @@
     const eff = k => S.colors[k] || (A && A[k]) || '';
     const tv = eff('text');
     const top = `<button class="fm-rsall" data-act="crsall" style="color:var(--fg);margin:.2em 0 .6em">${IC.reset}<span>全部恢复默认</span></button>
-      <div class="fm-card"><div class="fm-prw"><span class="fm-pl">跟随酒馆</span>${swH('cfollow', S.colorFollow)}</div></div>
+      <div class="fm-card fm-bar1"><div class="fm-prw"><span class="fm-pl">跟随酒馆</span>${swH('cfollow', S.colorFollow)}</div></div>
       <div class="fm-lbr"><span>正文样式</span></div>
       <div class="fm-card"><div class="fm-c" data-c="text"><span class="pv text" style="color:${esc(tv || 'inherit')}">正文</span>${colorCtl(tv)}<button class="fm-ib sm" data-act="crs">${IC.reset}</button><span class="fm-sp"></span></div></div>`;
     const items = STYLE_ITEMS.map(([k, n]) => {
@@ -2525,7 +2531,7 @@
     const box = doc.createElement('div');
     box.id = 'fm-ext-settings';
     box.className = 'extension_container';
-    box.innerHTML = '<div class="inline-drawer"><div class="inline-drawer-toggle inline-drawer-header"><span style="display:flex;align-items:center;gap:6px"><b>' + esc(NAME) + '</b><span id="fm-ext-new" style="display:none;font-size:.8em;font-weight:700;line-height:1;color:inherit">New!</span></span><div class="inline-drawer-icon fa-solid fa-circle-chevron-down down"></div></div>'
+    box.innerHTML = '<div class="inline-drawer"><div class="inline-drawer-toggle inline-drawer-header"><span style="display:flex;align-items:center;gap:6px;background:none!important;background-color:transparent!important;border:0!important;outline:0!important;box-shadow:none!important;text-shadow:none!important;border-radius:0!important;padding:0!important;margin:0!important;color:inherit!important;-webkit-text-fill-color:currentColor!important;"><b style="background:none!important;background-color:transparent!important;border:0!important;outline:0!important;box-shadow:none!important;text-shadow:none!important;border-radius:0!important;padding:0!important;margin:0!important;color:inherit!important;-webkit-text-fill-color:currentColor!important;">' + esc(NAME) + '</b><span id="fm-ext-new" style="display:none;font-size:.8em;font-weight:700;line-height:1;background:none!important;background-color:transparent!important;border:0!important;outline:0!important;box-shadow:none!important;text-shadow:none!important;border-radius:0!important;padding:0!important;margin:0!important;color:inherit!important;-webkit-text-fill-color:currentColor!important;">New!</span></span><div class="inline-drawer-icon fa-solid fa-circle-chevron-down down"></div></div>'
       + '<div class="inline-drawer-content"><div style="display:flex;flex-direction:column;gap:8px;padding:2px 0 12px">'
       + '<div style="display:flex;gap:8px">'
       + '<div id="fm-ext-sw" class="menu_button" style="margin:0;flex:1 1 0;justify-content:center;text-align:center"></div>'
@@ -2536,6 +2542,7 @@
       + '<div id="fm-ext-upd" class="menu_button" style="margin:0;flex:0 0 auto;white-space:nowrap">检查更新</div>'
       + '</div>'
       + '</div></div></div>';
+    if (!doc.getElementById('fm-ext-style')) { const st = doc.createElement('style'); st.id = 'fm-ext-style'; st.textContent = '#fm-ext-settings .inline-drawer-header span,#fm-ext-settings .inline-drawer-header b{background:none!important;border:0!important;box-shadow:none!important;color:inherit!important}#fm-ext-settings .inline-drawer-header span::before,#fm-ext-settings .inline-drawer-header span::after,#fm-ext-settings .inline-drawer-header b::before,#fm-ext-settings .inline-drawer-header b::after{content:none!important;display:none!important}'; doc.head.appendChild(st); }
     host.appendChild(box);
     box.querySelector('.inline-drawer-toggle').addEventListener('click', () => later(refreshExt, 50));
     box.querySelector('#fm-ext-sw').addEventListener('click', e => {
@@ -2595,7 +2602,7 @@
     doc.removeEventListener('pointerdown', onOutDown, true); doc.removeEventListener('pointerup', onOutUp, true); doc.removeEventListener('pointercancel', onOutCancel, true);
     doc.removeEventListener('pointerup', onTap2, true);
     doc.removeEventListener('dblclick', wake, true);
-    ['fm-style', 'fm-style-top', 'fm-ui-style', 'fm-btn', 'fm-panel', 'fm-wand', 'fm-ext-settings'].forEach(id => { const n = doc.getElementById(id); if (n) n.remove(); });
+    ['fm-style', 'fm-style-top', 'fm-ui-style', 'fm-btn', 'fm-panel', 'fm-wand', 'fm-ext-settings', 'fm-ext-style'].forEach(id => { const n = doc.getElementById(id); if (n) n.remove(); });
     doc.querySelectorAll('[data-fm-font]').forEach(n => n.remove());
     faces.forEach(f => { try { doc.fonts.delete(f); } catch (x) {} });
     doc.documentElement.removeAttribute('data-fm');
