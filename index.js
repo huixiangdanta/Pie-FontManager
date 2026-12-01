@@ -54,8 +54,8 @@
   const CKEYS = CITEMS.map(c => c[0]);
   const STYLE_ITEMS = CITEMS.filter(c => c[0] !== 'text');
   const STYLE_KEYS = STYLE_ITEMS.map(c => c[0]);
-  const newGroup = () => ({ family: '', size: null, lineHeight: null, para: null, ls: null, weight: null, bold: false, thin: false, sys: false, sbar: false });
-  const newFx = () => ({ line: '', lineColor: '', lpos: '', lth: null, loff: null, mark: '', markColor: '', grad: '', markColor2: '', round: '', rad: null });
+  const newGroup = () => ({ family: '', size: null, lineHeight: null, para: null, ls: null, weight: null, bold: false, thin: false, sys: false, sbar: false, numSys: true, sbSize: null, sbWeight: null });
+  const newFx = () => ({ line: '', lineColor: '', lpos: '', lth: null, loff: null, lround: '', lrad: null, mark: '', markColor: '', grad: '', markColor2: '', round: '', rad: null });
   const newCx = () => ({ family: '', size: null, weight: null, bold: false, thin: false });
   const UD = { fs: 13, pw: 330, ph: 520, ballTr: 0, ballSize: 44, ballIconSize: 50, panelTr: 0 };
   const DEFUI = () => ({ bg: 'gray', custom: '#f4f4f5', panel: null, btn: null, pw: null, ph: null, fs: null, fc: '', pf: '', ball: false, ballV: 2, v3: 1, ballHidden: false, ballColor: '', ballFollow: false, ballTr: null, ballSize: null, ballShape: 'circle', ballBorder: true, ballBorderColor: '', ballDot: '', ballDotOff: '', ballDotOn: false, ballDotBorder: true, ballDotBorderColor: '', ballIcon: 'star', ballIconSolid: false, panelTr: null, ballIconSize: null, ballIconColor: '', v5: 1, v6: 1, v7: 1, fold: { builtin: true, mine: false, libMine: false, pv: false, pvSaved: false, theme: false, recipe: false, fontList: false, ballShape: true, ballColorSec: true, ballSizeSec: true, ballTrSec: true, ballBorderSec: true, ballDotSec: true, ballIconSec: true } });
@@ -66,7 +66,7 @@
     cx: Object.fromEntries(CKEYS.map(k => [k, newCx()])),
     fonts: [],
     pv: { lang: 'zh', custom: '', saved: [], pAll: false, src: 'auto', tgt: 'en' },
-    ui: DEFUI(), eye: false, colorFollow: false, cats: [], bind: {}, recipes: [], use: null, sbarSel: '', lastTheme: undefined, fx: Object.fromEntries(STYLE_KEYS.map(k => [k, newFx()])),
+    ui: DEFUI(), eye: false, colorFollow: false, cats: [], bind: {}, recipes: [], use: null, sbarSel: '', resetProps: '', lastTheme: undefined, fx: Object.fromEntries(STYLE_KEYS.map(k => [k, newFx()])),
   });
 
   /* 内置字体：[key, 名称, font-family, 兜底族, 是否始终保留] */
@@ -232,6 +232,7 @@
         }
         s.use = (o.use && typeof o.use === 'object' && o.use.id) ? { id: String(o.use.id), theme: String(o.use.theme || '') } : null;
         s.sbarSel = typeof o.sbarSel === 'string' ? o.sbarSel : '';
+        s.resetProps = typeof o.resetProps === 'string' ? o.resetProps : '';
       }
     } catch (e) {}
     delete s.pv.active; delete s.pv.lAll; delete s.ui.fw;
@@ -239,10 +240,10 @@
     if (s.pv.src !== 'auto' && !TCODE[s.pv.src]) s.pv.src = 'auto';
     if (!TCODE[s.pv.tgt]) s.pv.tgt = 'en';
     if (typeof s.pv.custom !== 'string') s.pv.custom = '';
-    for (const k of GROUPS) { s.g[k].family = fixVal(s.g[k].family); s.g[k].bold = !!s.g[k].bold; s.g[k].thin = !!s.g[k].thin && !s.g[k].bold; s.g[k].sys = !!s.g[k].sys; s.g[k].sbar = !!s.g[k].sbar; }
+    for (const k of GROUPS) { s.g[k].family = fixVal(s.g[k].family); s.g[k].bold = !!s.g[k].bold; s.g[k].thin = !!s.g[k].thin && !s.g[k].bold; s.g[k].sys = !!s.g[k].sys; s.g[k].sbar = !!s.g[k].sbar; s.g[k].numSys = s.g[k].numSys !== false; for (const p of ['sbSize', 'sbWeight']) { const v = s.g[k][p]; s.g[k][p] = (typeof v === 'number' && isFinite(v)) ? v : null; } }
     for (const k of STYLE_KEYS) {
       const f = s.fx[k], pick = (v, arr) => arr.includes(v) ? v : '', num = v => (typeof v === 'number' && isFinite(v)) ? v : null;
-      f.line = pick(f.line, ['', 'none', 'solid', 'double', 'wavy', 'dashed', 'dotted']); f.lpos = pick(f.lpos, ['', 'under', 'over', 'through', 'both']);
+      f.line = pick(f.line, ['', 'none', 'solid', 'double', 'wavy', 'dashed', 'ddash', 'dotted', 'ddot', 'dotmark', 'box', 'dbox']); f.lround = pick(f.lround, ['', 'sq', 'rd']); f.lrad = num(f.lrad); f.lpos = pick(f.lpos, ['', 'under', 'over', 'through', 'both']);
       f.mark = pick(f.mark, ['', 'none', 'full', 'half', 'third', 'upper']); f.grad = pick(f.grad, ['', 'h', 'v']); f.round = pick(f.round, ['', 'sq', 'rd']);
       f.lth = num(f.lth); f.loff = num(f.loff); f.rad = num(f.rad);
       for (const c of ['lineColor', 'markColor', 'markColor2']) if (typeof f[c] !== 'string') f[c] = '';
@@ -459,6 +460,7 @@
       if (!g) continue;
       if (g.family) o.family = g.family;
       if (g.sys) o.family = SYSV;
+      if (g.numSys === false) o.numSys = false;
       for (const k of ['size', 'lineHeight', 'para', 'ls', 'weight']) if (g[k] != null) o[k] = g[k];
       if (g.bold || g.thin) { o.bold = !!g.bold; o.thin = !!g.thin; }
     }
@@ -504,21 +506,35 @@
   const sbarSel = () => { const x = (S.sbarSel || '').trim(); if (x) { try { doc.querySelector(x); return SBAR + ',' + x; } catch (e) {} } return SBAR; };
   let SBS = SBAR, NOSB = '';
   const PSE = ['::before', '::after', '::first-letter', '::first-line'];
-  const FXDEF = '#ffe066';
+  const FXDEF = '#e0e0e0';
+  const NUMFACE = '@font-face{font-family:"FM-num";src:local("Helvetica Neue"),local("HelveticaNeue"),local("Roboto"),local("Arial"),local("Noto Sans"),local("Segoe UI");unicode-range:U+0030-0039}';
+  const famN = g => { const f = resolveFamily(g.family); return (f && g.numSys !== false && g.family !== SYSV) ? '"FM-num",' + f : f; };
   const FXC = { line: 'lineColor', mark: 'markColor', mark2: 'markColor2' };
   const fxDecls = (k, f) => {
     const d = [];
-    if (f.line === 'none') d.push('text-decoration-line:none', 'border-bottom:0');
-    else if (f.line) {
-      const pos = f.lpos || (k === 'del' ? 'through' : 'under');
-      const ln = pos === 'over' ? 'overline' : pos === 'through' ? 'line-through' : pos === 'both' ? 'underline overline' : 'underline';
-      d.push(`text-decoration-line:${ln}`, `text-decoration-style:${f.line}`, `text-decoration-thickness:${f.lth || 2}px`, `text-underline-offset:${f.loff == null ? 3 : f.loff}px`, 'text-decoration-skip-ink:none');
+    const th = f.lth || 1, off = f.loff == null ? 3 : f.loff, col = f.lineColor || 'currentColor';
+    const pos = f.lpos || (k === 'del' ? 'through' : 'under');
+    const dec = pos === 'over' ? 'overline' : pos === 'through' ? 'line-through' : 'underline';
+    const noEm = ['text-emphasis:none', '-webkit-text-emphasis:none'];
+    if (f.line === 'none') d.push('text-decoration-line:none', 'border-bottom:0', ...noEm);
+    else if (['solid', 'double', 'wavy', 'dashed', 'dotted'].includes(f.line)) {
+      d.push('border-bottom:0', ...noEm, `text-decoration-line:${dec}`, `text-decoration-style:${f.line}`, `text-decoration-thickness:${th}px`, `text-underline-offset:${off}px`, 'text-decoration-skip-ink:none');
       if (f.lineColor) d.push(`text-decoration-color:${f.lineColor}`);
-      d.push('border-bottom:0');
+    } else if (f.line === 'ddash' || f.line === 'ddot') {
+      const st = f.line === 'ddash' ? 'dashed' : 'dotted', side = pos === 'over' ? 'top' : 'bottom';
+      d.push(...noEm, `text-decoration-line:${side === 'top' ? 'overline' : 'underline'}`, `text-decoration-style:${st}`, `text-decoration-thickness:${th}px`, `text-underline-offset:${off}px`, 'text-decoration-skip-ink:none');
+      if (f.lineColor) d.push(`text-decoration-color:${f.lineColor}`);
+      d.push('border-top:0', 'border-bottom:0', `border-${side}:${th}px ${st} ${col}`, `padding-${side}:${off + th + 3}px`, '-webkit-box-decoration-break:clone', 'box-decoration-break:clone');
+    } else if (f.line === 'dotmark') {
+      const ep = (pos === 'over' ? 'over' : 'under') + ' right';
+      d.push('text-decoration-line:none', 'border-bottom:0', `text-emphasis:filled dot ${col}`, `-webkit-text-emphasis:filled dot ${col}`, `text-emphasis-position:${ep}`, `-webkit-text-emphasis-position:${ep}`);
+    } else if (f.line === 'box' || f.line === 'dbox') {
+      d.push('text-decoration-line:none', ...noEm, `border:${th}px ${f.line === 'box' ? 'solid' : 'dashed'} ${col}`, 'padding-left:.25em', 'padding-right:.25em', '-webkit-box-decoration-break:clone', 'box-decoration-break:clone');
+      if (f.lround === 'sq') d.push('border-radius:0'); else if (f.lround === 'rd') d.push(`border-radius:${f.lrad == null ? 6 : f.lrad}px`);
     }
     if (f.mark === 'none') d.push('background:none');
     else if (f.mark) {
-      const c1 = f.markColor || FXDEF, c2 = f.markColor2 || '#ffb3d9';
+      const c1 = f.markColor || FXDEF, c2 = f.markColor2 || '#ffffff';
       const img = f.grad ? `linear-gradient(${f.grad === 'v' ? '180deg' : '90deg'},${c1},${c2})` : `linear-gradient(${c1},${c1})`;
       const z = { full: ['100% 100%', '0 0'], half: ['100% 50%', '0 100%'], third: ['100% 34%', '0 100%'], upper: ['100% 50%', '0 0'] }[f.mark] || ['100% 100%', '0 0'];
       d.push(`background:${img} ${z[1]} / ${z[0]} no-repeat`, '-webkit-box-decoration-break:clone', 'box-decoration-break:clone');
@@ -542,16 +558,18 @@
     for (const k of STYLE_KEYS) fx[k] = Object.assign(newFx(), d.fx && d.fx[k]);
     return { g, cx, colors: Object.assign(Object.fromEntries(CKEYS.map(k => [k, ''])), d.colors), fx, eye: !!d.eye, src: { label: lab, cancel } };
   }
-  const ovBanner = () => { const e = EF; if (!e || !e.src) return ''; return `<div class="fm-card"><div class="fm-prw"><span class="fm-pl">正在使用${esc(e.src.label)}<i>下方是你自己的设置，取消或解除后生效</i></span>${e.src.cancel ? `<button class="fm-mini" data-act="${e.src.cancel}">取消</button>` : ''}</div></div>`; };
+  const ovBanner = () => { const e = EF; if (!e || !e.src) return ''; return `<div class="fm-card"><div class="fm-prw"><span class="fm-pl">正在使用${esc(e.src.label)}</span>${e.src.cancel ? `<button class="fm-mini" data-act="${e.src.cancel}">取消</button>` : ''}</div></div>`; };
   let FAMS = {}, VALS = {}, EF = null;
   function buildCSS() {
     FAMS = {}; VALS = {};
     EF = effState();
     SBS = sbarSel(); NOSB = `:not(:is(${SBS})):not(:is(${SBS}) *)`;
     if (!S.enabled) return '';
-    const LS = 'div,span,p,li,a,em,i,q,u,s,del,blockquote,b,strong,small,pre,code,td,th,label,dd,dt,summary,font,mark,figcaption,ul,ol,section,article,center';
-    const LW = 'div,span,p,li,a,em,i,q,u,s,del,blockquote,small,pre,code,td,th,label,dd,dt,summary,font,mark,figcaption,ul,ol,section,article,center';
+    const LS = 'div,span,p,li,a,em,i,q,u,s,del,blockquote,b,strong,small,pre,code,td,th,label,dd,dt,summary,font,mark,figcaption,ul,ol,section,article,center,.name_text,.mesIDDisplay,.timestamp,.mes_timer,.tokenCounterDisplay,.swipes-counter';
+    const LW = 'div,span,p,li,a,em,i,q,u,s,del,blockquote,small,pre,code,td,th,label,dd,dt,summary,font,mark,figcaption,ul,ol,section,article,center,.name_text,.mesIDDisplay,.timestamp,.mes_timer,.tokenCounterDisplay,.swipes-counter';
     const GF = '*';
+    const PT = 'p,span,em,i,u,b,strong,a,q,small,mark,font,del,s,li,td,th,label,blockquote';
+    const IT = 'span,em,i,u,b,strong,a,q,small,mark,font,del,s,code';
     const thinC = (followVars() || { bg: '#ffffff' }).bg;
     const sel = (b, d, x) => d ? `${b}${x},${b} :where(${d})${x}` : `${b}${x}`;
     const pse = (b, x, decl) => PSE.map(p => `${b}${x}${p},${b} :where(*)${x}${p}`).join(',') + `{${decl}}\n`;
@@ -559,14 +577,14 @@
     const grp = (g, base, o) => {
       const xb = XB + (o.sbar ? '' : NOSB);
       let css = '';
-      const fam = resolveFamily(g.family);
+      const fam = famN(g);
       const a = [];
       if (g.size != null) a.push(`font-size:${g.size}px`);
       if (g.lineHeight != null) a.push(`line-height:${g.lineHeight}`);
       if (g.ls != null) a.push(`letter-spacing:${g.ls}px`);
       const wd = (g.weight != null ? weightDecls(g.weight) : []).concat(boostDecls(g, thinC));
       const act = !!fam || g.weight != null || g.bold || g.thin;
-      const rs = ['-webkit-text-stroke:0', 'text-shadow:none', 'font-variation-settings:normal', 'paint-order:normal'];
+      const rs = ['-webkit-text-stroke:0', 'text-shadow:none', 'font-variation-settings:normal', 'font-stretch:normal', 'font-synthesis:weight style small-caps', 'font-optical-sizing:auto', 'font-kerning:auto', 'font-feature-settings:normal', 'font-variant:normal', 'font-size-adjust:none', 'paint-order:normal', '-webkit-text-fill-color:currentcolor', 'text-rendering:auto', '-webkit-font-smoothing:auto'];
       const wr = (fam && g.weight == null) ? ['font-weight:400'] : [];
       if (o.famDesc) {
         if (a.length) css += `${sel(base, '', xb)}{${wrap(a)}}\n`;
@@ -577,6 +595,11 @@
       }
       /* 美化里让字体变细 / 变粗 / 发光的写法（描边、阴影、可变字重）一并清掉，再套用管理器自己的粗细设置 */
       if (act) css += `${sel(base, o.famDesc || '*', xb)}{${wrap(rs)}}\n`;
+      if (act) {
+        css += `${base} :where(${PT})${xb}${o.textBase ? `,${base}${xb}` : ''}{filter:none!important;-webkit-filter:none!important}\n`;
+        css += `${base} :where(${IT})${xb}{transform:none!important}\n`;
+        if (o.textBase) css += `${R} #chat .mes${xb},${R} #chat .mes_block${xb}{filter:none!important;-webkit-filter:none!important}\n`;
+      }
       if (wr.length) css += `${sel(base, LW, xb)}{${wrap(wr)}}\n`;
       if (wd.length) css += `${sel(base, o.famDesc ? o.famDesc : LW, xb)}{${wrap(wd)}}\n`;
       const pd = [];
@@ -587,7 +610,7 @@
       if (g.para != null) css += `${base} p${xb}{margin-top:0!important;margin-bottom:${g.para}px!important}\n`;
       return css;
     };
-    let css = '';
+    let css = NUMFACE + '\n';
     const G = EF.g;
     const GG = Object.assign({}, G.global);
     const GT = EF.eye ? Object.assign({}, G.text, eyeParams()) : G.text;
@@ -595,16 +618,21 @@
     const own = g => !!g.family || g.sys || g.bold || g.thin || ['size', 'lineHeight', 'para', 'ls', 'weight'].some(k => g[k] != null);
     const ownS = g => own(g) || g.sbar;
     if (GG.size != null) css += `${R}{--mainFontSize:${GG.size}px!important}\n`;
-    { const gf = resolveFamily(GM.family); if (gf) css += `${R}{--mainFontFamily:${gf}!important}\n`; }
+    { const gf = famN(GM); if (gf) css += `${R}{--mainFontFamily:${gf}!important}\n`; }
     css += grp(GM, `${R} body`, { famDesc: GF, sbar: G.global.sbar });
     css += grp(CH, `${R} #chat`, { sbar: G.chat.sbar });
+    if (CH.size != null) css += `${R} #chat{--mainFontSize:${CH.size}px!important}\n`;
     const T = `${R} #chat .mes_text`;
     const uM = ownS(G.user) ? mergeG(GG, G.chat, GT, G.user) : TX, cM = ownS(G.char) ? mergeG(GG, G.chat, GT, G.char) : TX;
-    FAMS = { global: resolveFamily(GM.family), chat: resolveFamily(CH.family), text: resolveFamily(TX.family), user: resolveFamily(uM.family), char: resolveFamily(cM.family) };
+    FAMS = { global: famN(GM), chat: famN(CH), text: famN(TX), user: famN(uM), char: famN(cM) };
     VALS = { global: GM, chat: CH, text: TX, user: uM, char: cM };
-    css += grp(TX, T, { sbar: G.text.sbar });
-    if (ownS(G.user)) css += grp(uM, `${R} #chat .mes[is_user="true"] .mes_text`, { sbar: G.user.sbar });
-    if (ownS(G.char)) css += grp(cM, `${R} #chat .mes:not([is_user="true"]) .mes_text`, { sbar: G.char.sbar });
+    css += grp(TX, T, { sbar: G.text.sbar, textBase: true });
+    if (TX.size != null) css += `${T}{--mainFontSize:${TX.size}px!important}\n`;
+    if (ownS(G.user)) css += grp(uM, `${R} #chat .mes[is_user="true"] .mes_text`, { sbar: G.user.sbar, textBase: true });
+    if (ownS(G.char)) css += grp(cM, `${R} #chat .mes:not([is_user="true"]) .mes_text`, { sbar: G.char.sbar, textBase: true });
+    /* 状态栏自己的字号 / 粗细：默认不跟随，填了才单独生效 */
+    const sbs = (key, base) => { const g = G[key], d = []; if (g.sbSize != null) d.push(`font-size:${g.sbSize}px`); if (g.sbWeight != null) d.push(...weightDecls(g.sbWeight)); return d.length ? `${base} :is(${SBS})${X},${base} :is(${SBS}) :where(*)${X}{${wrap(d)}}\n` : ''; };
+    css += sbs('global', `${R} body`) + sbs('chat', `${R} #chat`) + sbs('text', `${R} #chat .mes_text`) + sbs('user', `${R} #chat .mes[is_user="true"]`) + sbs('char', `${R} #chat .mes:not([is_user="true"])`);
     let C = EF.colors;
     if (S.colorFollow) { const A = autoColors(); if (A) { C = Object.assign({}, A); for (const k of CKEYS) if (EF.colors[k]) C[k] = EF.colors[k]; } }
     const nsb = G.text.sbar ? '' : NOSB, xbT = XB + nsb, x2T = X2 + nsb;
@@ -624,6 +652,8 @@
       if (k === 'blockquote') sels.push(`${T} blockquote :where(p,span,li)${X}${nsb}`);
       css += `${sels.join(',')}{${wrap(d)}}\n`;
     }
+    const rp = (S.resetProps || '').split(/[,\s]+/).filter(x => /^-?[a-z][a-z-]*$/.test(x));
+    if (rp.length) css += `${T}${xbT},${T} :where(*)${xbT}{${rp.map(p => p + ':unset!important').join(';')}}\n`;
     return css;
   }
 
@@ -651,21 +681,29 @@
     return FAMS[ch[0]] || '';
   };
   const valsFor = el => {
-    const ch = chainOf(el); let key = ch[0];
-    if (isSb(el)) { key = ch.find(k => (EF || S).g[k].sbar); if (!key) return null; }
-    const g = VALS[key]; if (!g) return null;
-    const v = {}, fam = FAMS[key];
-    if (fam) v['font-family'] = fam;
-    const keep0 = 1;
-    const keep = el.matches && el.matches('em,i,b,strong,q,blockquote,u,del,s,strike,code,pre,h1,h2,h3,h4,h5,h6,sub,sup,small');
-    if (!keep) {
-      if (g.size != null) v['font-size'] = g.size + 'px';
-      if (g.weight != null) v['font-weight'] = String(g.weight);
-      if (g.lineHeight != null) v['line-height'] = String(g.lineHeight);
-      if (g.ls != null) v['letter-spacing'] = g.ls + 'px';
-      if (fam && v['font-weight'] == null) v['font-weight'] = '400';
+    const ch = chainOf(el), g0 = (EF || S).g;
+    let key = ch[0], sbv = null;
+    if (isSb(el)) {
+      key = ch.find(k => g0[k].sbar);
+      const ks = ch.find(k => g0[k].sbSize != null), kw = ch.find(k => g0[k].sbWeight != null);
+      if (!key && !ks && !kw) return null;
+      sbv = {}; if (ks) sbv['font-size'] = g0[ks].sbSize + 'px'; if (kw) sbv['font-weight'] = String(g0[kw].sbWeight);
     }
-    return v;
+    const v = {};
+    if (key) {
+      const g = VALS[key], fam = FAMS[key];
+      if (!g) return sbv;
+      if (fam) v['font-family'] = fam;
+      const keep = el.matches && el.matches('em,i,b,strong,q,blockquote,u,del,s,strike,code,pre,h1,h2,h3,h4,h5,h6,sub,sup,small');
+      if (!keep) {
+        if (g.size != null) v['font-size'] = g.size + 'px';
+        if (g.weight != null) v['font-weight'] = String(g.weight);
+        if (g.lineHeight != null) v['line-height'] = String(g.lineHeight);
+        if (g.ls != null) v['letter-spacing'] = g.ls + 'px';
+        if (fam && v['font-weight'] == null) v['font-weight'] = '400';
+      }
+    }
+    return sbv ? Object.assign(v, sbv) : v;
   };
   const OVP = ['font-family', 'font-size', 'font-weight', 'line-height', 'letter-spacing'];
   /* 行内 style 里带 !important 的字体 / 字号 / 粗细 / 行高 / 字距：元素自带的行内样式连 @layer 也压不过，只能直接改写 */
@@ -719,6 +757,7 @@
         const ids = new Set(); const m = fam.match(/FM-[a-z0-9]+/g) || [];
         let css = '';
         for (const e of S.fonts) { if (e.kind === 'css' || e.kind === 'html' ? famOf(e).some(n => fam.includes(`"${n}"`)) : m.includes(e.family)) css += await fontCssFor(e) + '\n'; }
+        if (fam.includes('FM-num')) css += NUMFACE + '\n';
         css += `html body,html body :where(*):not(.fa):not([class*="fa-"]):not(i){${Object.entries(vals).map(([p, v]) => `${p}:${v}!important`).join(';')}${fam ? ';-webkit-text-stroke:0!important;text-shadow:none!important;font-variation-settings:normal!important' : ''}}`;
         if (!st) { st = d.createElement('style'); st.id = 'fm-ifr-style'; d.head.appendChild(st); }
         if (st.textContent !== css) st.textContent = css;
@@ -1182,17 +1221,22 @@
     if (S.scope === 'text' && S.eye) params = `<div class="fm-dim">${params}</div>`;
     const bw = `<div class="fm-card"><div class="fm-prw"><span class="fm-pl">粗细增强</span>${swH('gbold', g.bold)}</div><div class="fm-sub">开启后导入的字体可强制变粗</div>
       <div class="fm-prw"><span class="fm-pl">粗细减弱</span>${swH('gthin', g.thin)}</div><div class="fm-sub">开启后导入的字体可强制变细</div></div>`;
+    const sbp = (p, lb, v) => `<div class="fm-prw fm-p" data-g="${key}" data-p="${p}"><span class="fm-pl">${lb}</span><input type="number" inputmode="decimal" step="any" placeholder="不跟随" value="${v ?? ''}"><button class="fm-ib sm" data-act="rs">${IC.reset}</button></div>`;
     const sw2 = `<div class="fm-card"><div class="fm-prw"><span class="fm-pl">恢复手机系统字体</span>${swH('gsys', g.sys)}</div><div class="fm-sub">开启后强制使用手机系统字体</div>
-      <div class="fm-prw"><span class="fm-pl">状态栏字体同步</span>${swH('gsbar', g.sbar)}</div><div class="fm-sub">开启后状态栏字体样式跟随修改</div>${S.scope === 'global' ? `<div class="fm-prw"><input type="text" id="fm-sbsel" placeholder="自定义状态栏选择器（选填）" value="${esc(S.sbarSel)}" autocomplete="off" spellcheck="false"></div><div class="fm-sub">自动识别聊天里插入的 HTML 块；识别不准时，可在此填 CSS 选择器</div>` : ''}</div>`;
+      <div class="fm-prw"><span class="fm-pl">数字使用系统字体</span>${swH('gnum', g.numSys)}</div><div class="fm-sub">开启后数字不用所选字体，避免数字显得偏大</div></div>
+      <div class="fm-card"><div class="fm-prw"><span class="fm-pl">状态栏字体同步</span>${swH('gsbar', g.sbar)}</div><div class="fm-sub">开启后状态栏字体样式跟随修改</div>
+      ${sbp('sbSize', '状态栏字号', g.sbSize)}${sbp('sbWeight', '状态栏粗细', g.sbWeight)}<div class="fm-sub">状态栏字号、粗细默认不跟随，填写后单独生效</div>
+      <div class="fm-prw"><input type="text" id="fm-sbsel" placeholder="自定义状态栏选择器（选填）" value="${esc(S.sbarSel)}" autocomplete="off" spellcheck="false"></div><div class="fm-sub">自动识别聊天里插入的 HTML 块；识别不准时，可在此填 CSS 选择器（各页共用）</div>
+      ${S.scope === 'global' ? `<div class="fm-prw"><input type="text" id="fm-rp" placeholder="强制重置美化属性（选填，如 filter, transform）" value="${esc(S.resetProps)}" autocomplete="off" spellcheck="false"></div><div class="fm-sub">美化里还有字体变形、变细没压住时，把对应的 CSS 属性名填在这里</div>` : ''}</div>`;
     const selH = selRow(`data-g="${key}"`, g.sys ? SYSV : g.family);
-    const rstBtn = `<div style="display:flex;justify-content:flex-end;margin:0 0 .5em"><button class="fm-mini" data-act="greset">${IC.reset}<span>恢复此页默认</span></button></div>`;
-    return ovBanner() + rstBtn + seg([['global', '全局'], ['chat', '聊天页'], ['text', '正文'], ['uc', '角色']], 'scope', S.scope) + sub
+    const rstBar = `<div class="fm-sel" data-act="greset"><span class="fl" style="flex:1;text-align:center">全部恢复默认</span></div>`;
+    return ovBanner() + seg([['global', '全局'], ['chat', '聊天页'], ['text', '正文'], ['uc', '角色']], 'scope', S.scope) + sub + rstBar
       + eye + (g.sys ? `<div class="fm-dim">${selH}</div>` : selH) + params + bw + sw2;
   }
 
   const fxPv = k => esc(fxDecls(k, S.fx[k]).join(';'));
-  const FXL = [['', '默认'], ['none', '无'], ['solid', '单线'], ['double', '双线'], ['wavy', '波浪'], ['dashed', '虚线'], ['dotted', '点线']];
-  const FXP = [['', '自动'], ['under', '下划线'], ['over', '上划线'], ['through', '删除线'], ['both', '上下线']];
+  const FXL = [['', '默认'], ['none', '无'], ['solid', '单实线'], ['double', '双实线'], ['wavy', '波浪线'], ['dashed', '虚单线'], ['ddash', '虚双线'], ['dotted', '单点线'], ['ddot', '双点线'], ['dotmark', '着重点'], ['box', '实线框'], ['dbox', '虚线框']];
+  const FXP = [['', '自动'], ['under', '下划线'], ['over', '上划线'], ['through', '删除线']];
   const FXM = [['', '默认'], ['none', '无'], ['full', '全涂'], ['half', '下半涂'], ['third', '下三分之一'], ['upper', '上半涂']];
   const FXG = [['', '纯色'], ['h', '横向渐变'], ['v', '竖向渐变']];
   const FXR = [['', '默认'], ['sq', '方角'], ['rd', '圆角']];
@@ -1201,14 +1245,16 @@
   const fxCol = (k, key, lb, v, ph, d) => `<div class="fm-prw" data-fx="${k}" data-fxk="${key}"><span class="fm-pl">${lb}</span>${colorCtl(v, ph, d)}<button class="fm-ib sm" data-act="fxcrs">${IC.reset}</button></div>`;
   const fxDim = (on, h) => on ? h : `<div class="fm-dim">${h}</div>`;
   const fxLab = (t, w) => `<div class="fm-prw"><span class="fm-pl">${t}</span><button class="fm-ib sm" data-act="fxrs" data-w="${w}">${IC.reset}</button></div>`;
+  const fxT = t => `<div class="fm-prw"><span class="fm-pl">${t}</span></div>`;
   const fxBlock = (k, f) => {
-    const lo = f.line && f.line !== 'none', mo = f.mark && f.mark !== 'none';
-    return `<div class="fm-card" style="margin-top:.7em">` + fxLab('划线', 'line') + chips(FXL, 'line', f.line)
-      + fxDim(lo, `<div class="fm-sub" style="margin:0">位置</div>` + chips(FXP, 'lpos', f.lpos) + fxNum(k, 'lth', '线条粗细（px）', '2', f.lth) + fxNum(k, 'loff', '离文字距离（px）', '3', f.loff) + fxCol(k, 'line', '线条颜色', f.lineColor, '跟随文字'))
-      + fxLab('涂色', 'mark') + chips(FXM, 'mark', f.mark)
-      + fxDim(mo, chips(FXG, 'grad', f.grad) + fxCol(k, 'mark', f.grad ? '渐变起点色' : '涂色颜色', f.markColor, '默认黄', FXDEF) + (f.grad ? fxCol(k, 'mark2', '渐变终点色', f.markColor2, '默认粉', '#ffb3d9') : '')
-        + `<div class="fm-sub" style="margin:0">边角</div>` + chips(FXR, 'round', f.round) + (f.round === 'rd' ? fxNum(k, 'rad', '圆角大小（px）', '6', f.rad) : ''))
-      + `</div>`;
+    const lo = f.line && f.line !== 'none', mo = f.mark && f.mark !== 'none', fr = f.line === 'box' || f.line === 'dbox';
+    const c1 = `<div class="fm-card" style="margin-top:.7em">` + fxLab('划线', 'line') + chips(FXL, 'line', f.line)
+      + fxDim(lo, fxT('位置') + chips(FXP, 'lpos', f.lpos) + fxNum(k, 'lth', '线条粗细', '1px', f.lth) + fxNum(k, 'loff', '与文字距离', '3px', f.loff) + fxCol(k, 'line', '线条颜色', f.lineColor, '跟随文字')
+        + (fr ? fxT('边角') + chips(FXR, 'lround', f.lround) + (f.lround === 'rd' ? fxNum(k, 'lrad', '圆角大小', '6px', f.lrad) : '') : '')) + `</div>`;
+    const c2 = `<div class="fm-card" style="margin-top:.5em">` + fxLab('涂色', 'mark') + chips(FXM, 'mark', f.mark)
+      + fxDim(mo, fxT('样式') + chips(FXG, 'grad', f.grad) + fxCol(k, 'mark', f.grad ? '渐变起点色' : '涂色颜色', f.markColor, '默认淡灰', FXDEF) + (f.grad ? fxCol(k, 'mark2', '渐变终点色', f.markColor2, '默认白', '#ffffff') : '')
+        + fxT('边角') + chips(FXR, 'round', f.round) + (f.round === 'rd' ? fxNum(k, 'rad', '圆角大小', '6px', f.rad) : '')) + `</div>`;
+    return c1 + c2;
   };
   function tabColor() {
     const A = S.colorFollow ? autoColors() : null;
@@ -1355,7 +1401,12 @@
   const refreshRec = () => { const l = $('#fm-rlist'); if (l) l.innerHTML = recipeListHTML(); const t = $('#fm-tlist'); if (t) t.innerHTML = themeListHTML(); };
   function askBind(th) {
     cfm = null; const cur = boundOf(th);
-    mask.innerHTML = `<div class="fm-dlg"><div class="t">绑定配方 · ${esc(th)}</div><div class="m">${cur ? '已绑定：' + esc(cur.name) + '\n' : ''}切换到此主题时，自动使用绑定的字体配方。</div><div class="fm-mvl"><button data-act="bnow" data-th="${esc(th)}">绑定当前配方</button><button data-act="bfont" data-th="${esc(th)}">仅绑定字体…</button>${S.recipes.map(r => `<button data-act="bto" data-th="${esc(th)}" data-id="${r.id}">${esc(r.name)}</button>`).join('')}</div><div class="b col">${cur ? `<button class="dng" data-act="bun" data-th="${esc(th)}">解除绑定</button>` : ''}<button data-act="cno">取消</button></div></div>`;
+    mask.innerHTML = `<div class="fm-dlg"><div class="t">绑定</div><div class="m">${esc(th)}${cur ? '\n当前：' + esc(cur.name) : ''}</div><div class="fm-mvl"><button data-act="bfont" data-th="${esc(th)}">仅绑定字体</button><button data-act="brec" data-th="${esc(th)}">绑定字体配方</button></div><div class="b col"><button data-act="cno">取消</button></div></div>`;
+    mask.hidden = false;
+  }
+  function askBindRec(th) {
+    cfm = null; const cur = boundOf(th);
+    mask.innerHTML = `<div class="fm-dlg"><div class="t">绑定字体配方</div><div class="m">${esc(th)}${cur ? '\n当前：' + esc(cur.name) : ''}</div><div class="fm-mvl"><button data-act="bnow" data-th="${esc(th)}">绑定当前配方</button>${S.recipes.map(r => `<button data-act="bto" data-th="${esc(th)}" data-id="${r.id}">${esc(r.name)}</button>`).join('')}</div><div class="b col">${cur ? `<button class="dng" data-act="bun" data-th="${esc(th)}">解除绑定</button>` : ''}<button data-act="bback" data-th="${esc(th)}">返回</button></div></div>`;
     mask.hidden = false;
   }
   function themeListHTML() {
@@ -1923,9 +1974,9 @@
       apply(); save(); render();
     }
     else if (a === 'greset') { S.g[S.scope === 'uc' ? ucSub : S.scope] = newGroup(); apply(); save(); render(); toast('已恢复默认'); }
-    else if (a === 'gsys' || a === 'gsbar') {
+    else if (a === 'gsys' || a === 'gsbar' || a === 'gnum') {
       const g = S.g[S.scope === 'uc' ? ucSub : S.scope];
-      if (a === 'gsys') g.sys = !g.sys; else g.sbar = !g.sbar;
+      if (a === 'gsys') g.sys = !g.sys; else if (a === 'gnum') g.numSys = !g.numSys; else g.sbar = !g.sbar;
       apply(); save(); render();
     }
     else if (a === 'cfollow') { S.colorFollow = !S.colorFollow; apply(); save(); render(); toast(S.colorFollow ? '已跟随酒馆主题' : '已关闭跟随'); }
@@ -1986,7 +2037,7 @@
     else if (a === 'fxset') { const k = t.closest('.fm-ci').dataset.c; S.fx[k][t.dataset.f] = t.dataset.v; apply(); save(); render(); }
     else if (a === 'fxrs') {
       const k = t.closest('.fm-ci').dataset.c, f = S.fx[k], n = newFx();
-      const ks = t.dataset.w === 'line' ? ['line', 'lineColor', 'lpos', 'lth', 'loff'] : ['mark', 'markColor', 'grad', 'markColor2', 'round', 'rad'];
+      const ks = t.dataset.w === 'line' ? ['line', 'lineColor', 'lpos', 'lth', 'loff', 'lround', 'lrad'] : ['mark', 'markColor', 'grad', 'markColor2', 'round', 'rad'];
       ks.forEach(x => f[x] = n[x]); apply(); save(); render();
     }
     else if (a === 'fxcrs') { const r = t.closest('[data-fxk]'); S.fx[r.dataset.fx][FXC[r.dataset.fxk]] = ''; apply(); save(); render(); }
@@ -2023,6 +2074,8 @@
       ask('删除字体', `确定删除「${e.name}」吗？\n删除后无法恢复。`, '删除', true, () => { removeFont(e); apply(); save(); render(); toast('已删除'); });
     }
     else if (a === 'tbind') askBind(t.dataset.th);
+    else if (a === 'brec') askBindRec(t.dataset.th);
+    else if (a === 'bback') askBind(t.dataset.th);
     else if (a === 'bfont') { closeAsk(); pick = { t: 'b', k: t.dataset.th }; q = ''; render(true); }
     else if (a === 'bnow' || a === 'bto' || a === 'bun') {
       const th = t.dataset.th;
@@ -2153,6 +2206,7 @@
       $$('.fm-bgo').forEach(b => { b.classList.toggle('on', b.dataset.v === 'custom'); if (b.dataset.v === 'custom') b.querySelector('.sq').style.background = el.value; });
     }
     else if (el.id === 'fm-rname') recName = el.value;
+    else if (el.id === 'fm-rp') { S.resetProps = el.value.trim(); applySoon(); saveSoon(); }
     else if (el.id === 'fm-sbsel') { S.sbarSel = el.value.trim(); applySoon(); saveSoon(); }
     else if (el.id === 'fm-tq') { tq = el.value; const l = $('#fm-tlist'); if (l) l.innerHTML = themeListHTML(); }
     else if (el.id === 'fm-exq') { exq = el.value; const l = $('#fm-exl'); if (l) l.innerHTML = exListHTML(); }
@@ -2423,7 +2477,9 @@
     box.querySelector('#fm-ext-sw').textContent = S.enabled ? '关闭字体管理' : '开启字体管理';
     box.querySelector('#fm-ext-ball').textContent = ballVisible() ? '关闭悬浮球' : '打开悬浮球';
     const up = box.querySelector('#fm-ext-upd');
-    up.textContent = (remoteVer && verGt(remoteVer, localVer || VER_FALLBACK)) ? '更新到 v' + remoteVer.replace(/^v/i, '') : '检查更新';
+    const hasNew = !!(remoteVer && verGt(remoteVer, localVer || VER_FALLBACK));
+    up.textContent = hasNew ? '更新到 v' + remoteVer.replace(/^v/i, '') : '检查更新';
+    const nw = box.querySelector('#fm-ext-new'); if (nw) nw.style.display = hasNew ? '' : 'none';
   };
   const extMsg = t => { const n = doc.getElementById('fm-ext-msg'); if (!n) return; n.textContent = t ? ' • ' + t : ''; clearTimeout(extMsgT); if (t && !/…$/.test(t)) extMsgT = later(() => { n.textContent = ''; }, 4000); };
   const addExtEntry = () => {
@@ -2433,9 +2489,8 @@
     const box = doc.createElement('div');
     box.id = 'fm-ext-settings';
     box.className = 'extension_container';
-    box.innerHTML = '<style>#fm-ext-settings .inline-drawer,#fm-ext-settings .inline-drawer-toggle,#fm-ext-settings .inline-drawer-header,#fm-ext-settings .inline-drawer-content{border:0!important;box-shadow:none!important;background:transparent!important;outline:0!important}</style>'
-      + '<div class="inline-drawer"><div class="inline-drawer-toggle inline-drawer-header"><b>' + esc(NAME) + '</b><div class="inline-drawer-icon fa-solid fa-circle-chevron-down down"></div></div>'
-      + '<div class="inline-drawer-content"><div style="display:flex;flex-direction:column;gap:8px">'
+    box.innerHTML = '<div class="inline-drawer"><div class="inline-drawer-toggle inline-drawer-header"><span style="display:flex;align-items:center;gap:6px"><b>' + esc(NAME) + '</b><span id="fm-ext-new" style="display:none;font-size:.72em;font-weight:700;line-height:1;padding:.22em .5em;border-radius:999px;background:#e5484d;color:#fff">New!</span></span><div class="inline-drawer-icon fa-solid fa-circle-chevron-down down"></div></div>'
+      + '<div class="inline-drawer-content"><div style="display:flex;flex-direction:column;gap:8px;padding:2px 0 12px">'
       + '<div style="display:flex;gap:8px">'
       + '<div id="fm-ext-sw" class="menu_button" style="margin:0;flex:1 1 0;justify-content:center;text-align:center"></div>'
       + '<div id="fm-ext-ball" class="menu_button" style="margin:0;flex:1 1 0;justify-content:center;text-align:center"></div>'
@@ -2446,8 +2501,6 @@
       + '</div>'
       + '</div></div></div>';
     host.appendChild(box);
-    /* 外层只保留一个框：主题没给条目加框时，补一个 */
-    later(() => { try { const cs = P.getComputedStyle(box); if (!(parseFloat(cs.borderTopWidth) >= 1)) { box.style.border = '1px solid var(--SmartThemeBorderColor, rgba(128,128,128,.4))'; box.style.borderRadius = '10px'; } } catch (e) {} }, 400);
     box.querySelector('.inline-drawer-toggle').addEventListener('click', () => later(refreshExt, 50));
     box.querySelector('#fm-ext-sw').addEventListener('click', e => {
       e.stopPropagation();
@@ -2481,7 +2534,7 @@
         }
       } finally { extBusy = false; refreshExt(); }
     });
-    getLocalVer().then(v => { localVer = v; refreshExt(); });
+    getLocalVer().then(async v => { localVer = v; refreshExt(); const rv = await getRemoteVer(); if (rv && verGt(rv, localVer || VER_FALLBACK)) { remoteVer = rv; refreshExt(); } });
     refreshExt();
     return true;
   };
