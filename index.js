@@ -672,9 +672,22 @@
   const topEl = doc.createElement('style'); topEl.id = 'fm-style-top'; topEl.textContent = '@layer fmtop;';
   doc.head.insertBefore(topEl, doc.head.firstChild);
   let sbDirty = true;
-  function apply() { sbDirty = true; const cssAll = buildCSS(); styleEl.textContent = cssAll; topEl.textContent = '@layer fmtop;' + (cssAll ? `@layer fmtop{${cssAll}}` : ''); try { inSoon(); } catch (e) {} }
+  const LAYER_OK = (() => { try { return typeof P.CSSLayerBlockRule !== 'undefined'; } catch (e) { return false; } })();
+  let lastTop = null;
+  function apply() {
+    const cssAll = buildCSS();
+    const top = '@layer fmtop;' + (cssAll ? `@layer fmtop{${cssAll}}` : '');
+    if (top !== lastTop) {
+      lastTop = top; sbDirty = true;
+      /* 支持 @layer 时，只保留最高优先级的这一份（另一份重复的样式会让整页多做一遍样式计算） */
+      const plain = LAYER_OK ? '' : cssAll;
+      if (styleEl.textContent !== plain) styleEl.textContent = plain;
+      topEl.textContent = top;
+    }
+    try { inSoon(); } catch (e) {}
+  }
   let applyT = 0;
-  const applySoon = () => { if (applyT) return; applyT = later(() => { applyT = 0; apply(); }, 100); };
+  const applySoon = () => { clearTimeout(applyT); applyT = later(() => { applyT = 0; apply(); }, 320); };
 
   /* ========== 强制覆盖：行内 !important 字体 + 同源 iframe 里的字体 ========== */
   const chainOf = el => {
@@ -876,7 +889,7 @@
   .fm-sel .fp{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--sub);text-align:right;font-size:.98em}
   .fm-sel svg{color:var(--sub)}
   .fm-sel.mini{padding:.55em .8em;margin:.3em 0 .9em;border-radius:11px}
-  #fm-panel .fm-bar2{box-sizing:border-box;height:calc(2.95em + 2px);padding-top:0;padding-bottom:0}
+  #fm-panel .fm-bar2{box-sizing:border-box;height:calc(2.95em + 2px);min-height:calc(2.95em + 2px);max-height:calc(2.95em + 2px);flex:none;padding-top:0;padding-bottom:0;overflow:hidden}
   #fm-panel .fm-rstc{justify-content:center}
   #fm-panel .fm-rstc .fl{position:relative;display:block;text-align:center}
   #fm-panel .fm-rstc .fl svg{position:absolute;right:100%;top:50%;transform:translateY(-50%);margin-right:.5em}
@@ -2531,7 +2544,7 @@
     const box = doc.createElement('div');
     box.id = 'fm-ext-settings';
     box.className = 'extension_container';
-    box.innerHTML = '<div class="inline-drawer"><div class="inline-drawer-toggle inline-drawer-header"><span style="display:flex;align-items:center;gap:6px;background:none!important;background-color:transparent!important;border:0!important;outline:0!important;box-shadow:none!important;text-shadow:none!important;border-radius:0!important;padding:0!important;margin:0!important;color:inherit!important;-webkit-text-fill-color:currentColor!important;"><b style="background:none!important;background-color:transparent!important;border:0!important;outline:0!important;box-shadow:none!important;text-shadow:none!important;border-radius:0!important;padding:0!important;margin:0!important;color:inherit!important;-webkit-text-fill-color:currentColor!important;">' + esc(NAME) + '</b><span id="fm-ext-new" style="display:none;font-size:.8em;font-weight:700;line-height:1;background:none!important;background-color:transparent!important;border:0!important;outline:0!important;box-shadow:none!important;text-shadow:none!important;border-radius:0!important;padding:0!important;margin:0!important;color:inherit!important;-webkit-text-fill-color:currentColor!important;">New!</span></span><div class="inline-drawer-icon fa-solid fa-circle-chevron-down down"></div></div>'
+    box.innerHTML = '<div class="inline-drawer"><div class="inline-drawer-toggle inline-drawer-header"><span style="display:flex;align-items:center;gap:18px;background:none!important;background-color:transparent!important;border:0!important;outline:0!important;box-shadow:none!important;text-shadow:none!important;border-radius:0!important;padding:0!important;margin:0!important;color:inherit!important;-webkit-text-fill-color:currentColor!important;"><b style="background:none!important;background-color:transparent!important;border:0!important;outline:0!important;box-shadow:none!important;text-shadow:none!important;border-radius:0!important;padding:0!important;margin:0!important;color:inherit!important;-webkit-text-fill-color:currentColor!important;">' + esc(NAME) + '</b><span id="fm-ext-new" style="display:none;font-size:.8em;font-weight:700;line-height:1;opacity:.62!important;background:none!important;background-color:transparent!important;border:0!important;outline:0!important;box-shadow:none!important;text-shadow:none!important;border-radius:0!important;padding:0!important;margin:0!important;color:inherit!important;-webkit-text-fill-color:currentColor!important;">New！</span></span><div class="inline-drawer-icon fa-solid fa-circle-chevron-down down"></div></div>'
       + '<div class="inline-drawer-content"><div style="display:flex;flex-direction:column;gap:8px;padding:2px 0 12px">'
       + '<div style="display:flex;gap:8px">'
       + '<div id="fm-ext-sw" class="menu_button" style="margin:0;flex:1 1 0;justify-content:center;text-align:center"></div>'
