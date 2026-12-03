@@ -1261,7 +1261,7 @@
     mask.innerHTML = `<div class="fm-dlg"><div class="t">${esc(title)}</div><div class="m">${esc(msg)}</div><div class="b"><button data-act="cno">取消</button><button class="${danger ? 'dng' : 'ok'}" data-act="cok">${esc(ok)}</button></div></div>`;
     mask.hidden = false;
   }
-  const closeAsk = () => { mask.hidden = true; mask.innerHTML = ''; cfm = null; };
+  const closeAsk = () => { mask.hidden = true; mask.innerHTML = ''; cfm = null; try { dropPack(); } catch (x) {} };
 
   /* ========== 渲染 ========== */
   let pick = null, pickRet = 0, q = '', lq = '', impKind = 'url', impMsg = '', impType = '', ucSub = 'user', pvMenu = false, lastHas = false;
@@ -1528,11 +1528,39 @@
   const b64 = buf => { let t = ''; const u = new Uint8Array(buf); for (let i = 0; i < u.length; i += 0x8000) t += String.fromCharCode.apply(null, u.subarray(i, i + 0x8000)); return P.btoa(t); };
   const unb64 = t => { const bin = P.atob(t), u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); return u.buffer; };
   const fname = t => `Pie字体管理-${t}-${new Date().toISOString().slice(0, 10)}.json`;
-  function download(name, obj) {
-    const blob = new P.Blob([JSON.stringify(obj)], { type: 'application/json' });
-    const url = P.URL.createObjectURL(blob), a = doc.createElement('a');
-    a.href = url; a.download = name; a.style.display = 'none'; doc.body.appendChild(a); a.click(); a.remove();
-    later(() => P.URL.revokeObjectURL(url), 5000);
+  const tick = () => new Promise(r => P.setTimeout(r, 0));
+  /* 分块转 base64 并分段写入 Blob，避免一次性拼出巨大的字符串（大字体文件会把手机浏览器撑爆，表现为卡住后页面自动刷新） */
+  async function fileToParts(v, push) {
+    const size = v.size != null ? v.size : v.byteLength, STEP = 3 * 8192;
+    const isBlob = typeof v.arrayBuffer === 'function';
+    for (let i = 0; i < size; i += STEP) {
+      let u;
+      if (isBlob) u = new Uint8Array(await v.slice(i, Math.min(size, i + STEP)).arrayBuffer());
+      else if (ArrayBuffer.isView(v)) u = new Uint8Array(v.buffer, v.byteOffset + i, Math.min(STEP, size - i));
+      else u = new Uint8Array(v, i, Math.min(STEP, size - i));
+      push(P.btoa(String.fromCharCode.apply(null, u)));
+      if ((i / STEP) % 16 === 15) await tick();
+    }
+  }
+  async function packBlob(head, list, keepCat, onProg) {
+    const parts = []; let buf = '';
+    const push = t => { buf += t; if (buf.length >= (1 << 20)) { parts.push(buf); buf = ''; } };
+    push(JSON.stringify(head).slice(0, -1) + ',"fonts":[');
+    let n = 0;
+    for (const f of list) {
+      const o = JSON.parse(JSON.stringify(f));
+      if (!keepCat) { const c = S.cats.find(x => x.id === f.cat); if (c) o.catName = c.name; delete o.cat; }
+      let v = null;
+      if (f.kind === 'file') { v = mem.get(f.id); if (!v) { try { v = await idbGet(f.id); } catch (e) {} } }
+      const js = JSON.stringify(o);
+      if (n++) push(',');
+      if (v) { push(js.slice(0, -1) + ',"data":"'); await fileToParts(v, push); push('"}'); }
+      else push(js);
+      if (onProg) onProg(n, list.length);
+      await tick();
+    }
+    push(']}'); if (buf) parts.push(buf);
+    return new P.Blob(parts, { type: 'application/json' });
   }
   async function packFonts(list, keepCat) {
     const out = [];
@@ -1547,6 +1575,27 @@
     }
     return out;
   }
+  /* 打包完成后弹出「保存」按钮：由用户亲手点击来触发下载，手机浏览器 / 内置浏览器才不会拦截 */
+  let packing = false, lastPack = null;
+  function dropPack() { if (lastPack) { try { P.URL.revokeObjectURL(lastPack.url); } catch (x) {} lastPack = null; } }
+  function showPack(name, blob) {
+    dropPack();
+    lastPack = { name, blob, url: P.URL.createObjectURL(blob) };
+    const mb = blob.size / 1048576, sz = mb >= 1 ? mb.toFixed(1) + ' MB' : Math.max(1, Math.round(blob.size / 1024)) + ' KB';
+    let canShare = false;
+    try { canShare = !!(P.navigator.canShare && P.navigator.share && P.navigator.canShare({ files: [new P.File([blob], name, { type: 'application/json' })] })); } catch (x) {}
+    mask.innerHTML = `<div class="fm-dlg"><div class="t">打包完成</div><div class="m">${esc(name)}<br>${sz}</div><div class="b col"><button class="ok" data-act="dlsave">保存文件</button>${canShare ? '<button data-act="dlshare">分享 / 存到文件</button>' : ''}<button data-act="cno">关闭</button></div></div>`;
+    mask.hidden = false;
+  }
+  function savePack() {
+    if (!lastPack) return;
+    const a = doc.createElement('a'); a.href = lastPack.url; a.download = lastPack.name; a.style.display = 'none'; doc.body.appendChild(a); a.click(); a.remove();
+  }
+  async function sharePack() {
+    if (!lastPack) return;
+    try { await P.navigator.share({ files: [new P.File([lastPack.blob], lastPack.name, { type: 'application/json' })] }); } catch (e) { if (!e || e.name !== 'AbortError') toast('分享失败，请改用「保存文件」'); }
+  }
+  const packErr = e => { packing = false; try { console.error('[字体管理] 导出失败', e); } catch (x) {} toast('导出失败：' + ((e && e.message) || '内存不足或文件过大，请减少选择数量后分批导出'), 5000); };
   let packBad = [];
   async function addPacked(arr, keepCat, strict) {
     let n = 0; packBad = [];
@@ -1599,9 +1648,13 @@
   }
   async function exportFonts() {
     const list = S.fonts.filter(f => exSel.has(f.id)); if (!list.length) { toast('没有选中字体'); return; }
-    toast('正在打包…');
-    const fonts = await packFonts(list); closeAsk();
-    download(fname('字体库'), { fmType: 'pie-fonts', version: 1, fonts }); toast(`已导出 ${list.length} 个字体`);
+    if (packing) { toast('正在打包，请稍候…'); return; }
+    packing = true;
+    try {
+      toast('正在打包…', 60000);
+      const blob = await packBlob({ fmType: 'pie-fonts', version: 1 }, list, false, (n, t) => toast(`正在打包 ${n}/${t}…`, 60000));
+      packing = false; closeAsk(); toast(`已打包 ${list.length} 个字体`); showPack(fname('字体库'), blob);
+    } catch (e) { packErr(e); }
   }
   function askMove() {
     if (!selIds.size) { toast('请先选择字体'); return; }
@@ -1624,17 +1677,23 @@
 
   /* ----- 导入导出（整个脚本 / 当前配方） ----- */
   async function exportScope(scope) {
-    toast('正在打包…');
-    if (scope === 'all') {
-      const st = JSON.parse(JSON.stringify(S)); st.fonts = [];
-      download(fname('全部'), { fmType: 'pie-fm', kind: 'all', version: 1, state: st, fonts: await packFonts(S.fonts, true) });
-    } else {
-      const refs = new Set();
-      [...GROUPS.map(k => S.g[k].family), ...CKEYS.map(k => S.cx[k].family)].forEach(v => { if (v && v.startsWith('f:')) refs.add(v.slice(2)); });
-      const used = S.fonts.filter(f => refs.has(f.id));
-      download(fname('配方'), { fmType: 'pie-fm', kind: 'recipe', version: 1, recipe: JSON.parse(JSON.stringify({ g: S.g, cx: S.cx, colors: S.colors, fx: S.fx, eye: S.eye })), fonts: await packFonts(used) });
-    }
-    toast('已导出');
+    if (packing) { toast('正在打包，请稍候…'); return; }
+    packing = true;
+    try {
+      toast('正在打包…', 60000);
+      const prog = (n, t) => toast(`正在打包 ${n}/${t}…`, 60000);
+      let blob, name;
+      if (scope === 'all') {
+        const st = JSON.parse(JSON.stringify(S)); st.fonts = [];
+        blob = await packBlob({ fmType: 'pie-fm', kind: 'all', version: 1, state: st }, S.fonts, true, prog); name = fname('全部');
+      } else {
+        const refs = new Set();
+        [...GROUPS.map(k => S.g[k].family), ...CKEYS.map(k => S.cx[k].family)].forEach(v => { if (v && v.startsWith('f:')) refs.add(v.slice(2)); });
+        const used = S.fonts.filter(f => refs.has(f.id));
+        blob = await packBlob({ fmType: 'pie-fm', kind: 'recipe', version: 1, recipe: JSON.parse(JSON.stringify({ g: S.g, cx: S.cx, colors: S.colors, fx: S.fx, eye: S.eye })) }, used, false, prog); name = fname('配方');
+      }
+      packing = false; toast('已打包'); showPack(name, blob);
+    } catch (e) { packErr(e); }
   }
   async function doImportAll(j) {
     S.fonts.forEach(e => { unmount(e); if (e.kind === 'file') idbDel(e.id).catch(() => {}); });
@@ -1985,6 +2044,8 @@
     const t = ev.target.closest('[data-act]'); if (!t) return;
     const a = t.dataset.act;
     if (a === 'cno') { closeAsk(); return; }
+    if (a === 'dlsave') { savePack(); return; }
+    if (a === 'dlshare') { sharePack(); return; }
     if (a === 'cok') { const f = cfm; closeAsk(); if (f) f(); return; }
     if (a === 'tab') { S.tab = t.dataset.v; pick = null; save(); render(true); }
     else if (a === 'scope') { S.scope = t.dataset.v; save(); render(true); }
