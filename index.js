@@ -630,7 +630,7 @@
       }
       /* 美化里让字体变细 / 变粗 / 发光的写法（描边、阴影、可变字重）一并清掉，再套用管理器自己的粗细设置 */
       if (act) css += `${sel(base, o.famDesc || '*', xb)}{${wrap(rs)}}\n`;
-      if (act) {
+      if (act && !o.noFx) {
         css += `${base} :where(${PT})${xb}${o.textBase ? `,${base}${xb}` : ''}{filter:none!important;-webkit-filter:none!important}\n`;
         css += `${base} :where(${IT})${xb}{transform:none!important}\n`;
         if (o.textBase) css += `${R} #chat .mes${xb},${R} #chat .mes_block${xb}{filter:none!important;-webkit-filter:none!important}\n`;
@@ -654,7 +654,7 @@
     const ownS = g => own(g) || g.sbar;
     if (GG.size != null) css += `${R}{--mainFontSize:${GG.size}px!important}\n`;
     { const gf = famN(GM); if (gf) css += `${R}{--mainFontFamily:${gf}!important}\n`; }
-    css += grp(GM, `${R} body`, { famDesc: GF, sbar: G.global.sbar });
+    css += grp(GM, `${R} body`, { famDesc: GF, sbar: G.global.sbar, noFx: true });
     css += grp(CH, `${R} #chat`, { sbar: G.chat.sbar });
     if (CH.size != null) css += `${R} #chat{--mainFontSize:${CH.size}px!important}\n`;
     const T = `${R} #chat .mes_text`;
