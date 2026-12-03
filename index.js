@@ -528,7 +528,8 @@
   const SBAR = '.mes_text > :is(div,table,details,section,aside,article,center,fieldset,form,iframe,figure,header,footer,nav,main,dl)' + (HAS ? ':not(:has(> p))' : '')
     + ',#chat iframe,#chat .TH-render,.mes_text [class*="status" i],.mes_text [id*="status" i],.mes_text [class*="状态"],.mes_text [id*="状态"],.mes_text [data-statusbar]';
   const sbarSel = () => { const x = (S.sbarSel || '').trim(); if (x) { try { doc.querySelector(x); return SBAR + ',' + x; } catch (e) {} } return SBAR; };
-  let SBS = SBAR, NOSB = '';
+  let SBS = SBAR, NOSB = '', sbKey = '';
+  const SBA = 'data-fm-sbr';
   const PSE = ['::before', '::after', '::first-letter', '::first-line'];
   const FXDEF = '#e0e0e0';
   const NUMFACE = '@font-face{font-family:"FM-num";src:local("Helvetica Neue"),local("HelveticaNeue"),local("Roboto"),local("Arial"),local("Noto Sans"),local("Segoe UI");unicode-range:U+0030-0039}';
@@ -596,8 +597,9 @@
   function buildCSS() {
     FAMS = {}; VALS = {};
     EF = effState();
-    SBS = sbarSel(); NOSB = `:not(:is(${SBS})):not(:is(${SBS}) *)`;
-    if (!S.enabled) return '';
+    SBS = sbarSel(); NOSB = `:not([${SBA}]):not([${SBA}] *)`;
+    if (!S.enabled) { sbKey = ''; return ''; }
+    if (SBS !== sbKey) { sbKey = SBS; try { syncSb(); } catch (e) {} }
     const LS = 'div,span,p,li,a,em,i,q,u,s,del,blockquote,b,strong,small,pre,code,td,th,label,dd,dt,summary,font,mark,figcaption,ul,ol,section,article,center,.name_text,.mesIDDisplay,.timestamp,.mes_timer,.tokenCounterDisplay,.swipes-counter';
     const LW = 'div,span,p,li,a,em,i,q,u,s,del,blockquote,small,pre,code,td,th,label,dd,dt,summary,font,mark,figcaption,ul,ol,section,article,center,.name_text,.mesIDDisplay,.timestamp,.mes_timer,.tokenCounterDisplay,.swipes-counter';
     const GF = '*';
@@ -664,7 +666,7 @@
     if (ownS(G.user)) css += grp(uM, `${R} #chat .mes[is_user="true"] .mes_text`, { sbar: G.user.sbar, textBase: true });
     if (ownS(G.char)) css += grp(cM, `${R} #chat .mes:not([is_user="true"]) .mes_text`, { sbar: G.char.sbar, textBase: true });
     /* 状态栏自己的字号 / 粗细：默认不跟随，填了才单独生效 */
-    const sbs = (key, base) => { const g = G[key], d = []; if (g.sbSize != null) d.push(`font-size:${g.sbSize}px`); if (g.sbWeight != null) d.push(...weightDecls(g.sbWeight)); return d.length ? `${base} :is(${SBS})${X},${base} :is(${SBS}) :where(*)${X}{${wrap(d)}}\n` : ''; };
+    const sbs = (key, base) => { const g = G[key], d = []; if (g.sbSize != null) d.push(`font-size:${g.sbSize}px`); if (g.sbWeight != null) d.push(...weightDecls(g.sbWeight)); return d.length ? `${base} [${SBA}]${X},${base} [${SBA}] :where(*)${X}{${wrap(d)}}\n` : ''; };
     css += sbs('global', `${R} body`) + sbs('chat', `${R} #chat`) + sbs('text', `${R} #chat .mes_text`) + sbs('user', `${R} #chat .mes[is_user="true"]`) + sbs('char', `${R} #chat .mes:not([is_user="true"])`);
     let C = EF.colors;
     if (S.colorFollow) { const A = autoColors(); if (A) { C = Object.assign({}, A); for (const k of CKEYS) if (EF.colors[k]) C[k] = EF.colors[k]; } }
@@ -811,6 +813,17 @@
     } catch (x) {} finally { ifrBusy = false; }
   }
   let inT = 0, mo = null, moTry = 0, inCost = 0;
+  const OWN = '#fm-panel,#fm-btn,#fm-wand,#fm-ext-settings';
+  function syncSb() {
+    if (!S.enabled) return;
+    let want; try { want = new Set(doc.querySelectorAll(SBS)); } catch (x) { return; }
+    doc.querySelectorAll('[' + SBA + ']').forEach(n => { if (!want.has(n)) n.removeAttribute(SBA); });
+    want.forEach(n => { if (!n.hasAttribute(SBA) && !(n.closest && n.closest(OWN))) n.setAttribute(SBA, ''); });
+  }
+  function markSb(n) {
+    if (!S.enabled || !n || n.nodeType !== 1 || (n.closest && n.closest(OWN))) return;
+    try { if (n.matches(SBS)) n.setAttribute(SBA, ''); n.querySelectorAll(SBS).forEach(x => x.setAttribute(SBA, '')); } catch (x) {}
+  }
   /* 状态栏不同步时：状态栏会从上层元素继承管理器的字体，所以把它「本来的字体」固定到它自己身上 */
   function sbFix() {
     if (sbDirty) { doc.querySelectorAll('[data-fm-sb]').forEach(e => { const l = e.getAttribute('data-fm-sb'); if (l && l !== '-') l.split(',').forEach(p => e.style.removeProperty(p)); e.removeAttribute('data-fm-sb'); }); sbDirty = false; }
@@ -837,14 +850,14 @@
     finally { styleEl.disabled = false; topEl.disabled = false; }
     todo.forEach(([e, props], i) => { const set = []; props.forEach((p, j) => { if (!e.style.getPropertyValue(p) && vals[i][j]) { e.style.setProperty(p, vals[i][j]); set.push(p); } }); e.setAttribute('data-fm-sb', set.length ? set.join(',') : '-'); });
   }
-  const inSoon = () => { if (inT) return; inT = later(() => { inT = 0; const t0 = P.performance.now(); inlineFix(); sbFix(); iframeFix(); inCost = P.performance.now() - t0; }, Math.min(3000, Math.max(250, inCost * 6))); };
+  const inSoon = () => { if (inT) return; inT = later(() => { inT = 0; const t0 = P.performance.now(); try { syncSb(); } catch (x) {} inlineFix(); sbFix(); iframeFix(); inCost = P.performance.now() - t0; }, Math.min(3000, Math.max(250, inCost * 6))); };
   function watchChat() {
     const c = doc.getElementById('chat');
     if (!c || !doc.body) { if (++moTry < 30) later(watchChat, 1000); return; }
-    try { mo = new P.MutationObserver(recs => { for (const r of recs) { const t = r.target; if (t && t.nodeType === 1 && t.closest && t.closest('#fm-panel,#fm-btn,#fm-wand,#fm-ext-settings')) continue; inSoon(); return; } }); mo.observe(doc.body, { childList: true, subtree: true }); } catch (x) {}
+    try { mo = new P.MutationObserver(recs => { let cnt = 0, hit = false; for (const r of recs) { const t = r.target; if (t && t.nodeType === 1 && t.closest && t.closest(OWN)) continue; hit = true; for (const a of r.addedNodes) { if (++cnt > 300) break; markSb(a); } } if (hit) inSoon(); }); mo.observe(doc.body, { childList: true, subtree: true }); } catch (x) {}
     inSoon();
   }
-  const ifrT = P.setInterval(() => { if (doc.hidden) return; inlineFix(); iframeFix(); }, 2000);
+  const ifrT = P.setInterval(() => { if (doc.hidden) return; try { syncSb(); } catch (x) {} inlineFix(); iframeFix(); }, 2000);
 
   /* ========== 界面样式（无阴影 / 无模糊） ========== */
   const ui = doc.createElement('style'); ui.id = 'fm-ui-style';
@@ -2645,6 +2658,7 @@
     doc.querySelectorAll('[data-fm-font]').forEach(n => n.remove());
     faces.forEach(f => { try { doc.fonts.delete(f); } catch (x) {} });
     doc.documentElement.removeAttribute('data-fm');
+    try { doc.querySelectorAll('[' + SBA + ']').forEach(n => n.removeAttribute(SBA)); } catch (x) {}
     delete P.__fm_cleanup;
   };
   P.__fm_cleanup = cleanup;
