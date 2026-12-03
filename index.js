@@ -446,15 +446,48 @@
     return true;
   }
   function warm(e) {
+    if (lazyKind(e) && !loaded.has(e.id)) return;
     const ps = famOf(e).map(n => { try { return doc.fonts.load(`16px "${n}"`, sampleText() || '字').catch(() => {}); } catch (x) { return null; } });
     Promise.all(ps).then(UPDATE_UI);
   }
   function unmount(e) {
+    try { loaded.delete(e.id); loading.delete(e.id); } catch (x) {}
     const f = faces.get(e.id); if (f) { try { doc.fonts.delete(f); } catch (x) {} faces.delete(e.id); }
     doc.querySelectorAll(`[data-fm-font="${e.id}"]`).forEach(n => n.remove());
     errs.delete(e.id); mem.delete(e.id);
   }
   const mount = e => e.kind === 'file' ? mountFile(e) : e.kind === 'url' ? mountUrl(e) : mountCss(e);
+
+  /* ===== 按需加载：CSS / 网页类字体只在「正在使用」或「展开查看」时才加载，且同时最多加载 2 个 =====
+     （字体包动辄几百个字体，每个 CSS 里还有上百个切片，全部一次性加载会让整个页面崩溃） */
+  const loaded = new Set(), loading = new Map(), mq = []; let mrun = 0;
+  const lazyKind = e => e.kind === 'css' || e.kind === 'html';
+  function pump() {
+    while (mrun < 2 && mq.length) {
+      const job = mq.shift(); mrun++;
+      job().then(() => {}, () => {}).then(() => { mrun--; pump(); });
+    }
+  }
+  function ensureMounted(e) {
+    if (!lazyKind(e)) return Promise.resolve(true);
+    if (loaded.has(e.id)) return Promise.resolve(true);
+    if (loading.has(e.id)) return loading.get(e.id);
+    const p = new Promise(res => { mq.push(() => mount(e).catch(() => false).then(res)); pump(); }).then(ok => {
+      loading.delete(e.id);
+      if (!S.fonts.some(f => f.id === e.id)) { try { unmount(e); } catch (x) {} return false; }
+      loaded.add(e.id);
+      try { save(); apply(); warm(e); UPDATE_UI(); } catch (x) {}
+      return ok;
+    });
+    loading.set(e.id, p); return p;
+  }
+  function usedIds() {
+    const u = new Set(), add = v => { if (v && String(v).startsWith('f:')) u.add(String(v).slice(2)); };
+    try { const E = EF || S; GROUPS.forEach(k => add(E.g[k].family)); CKEYS.forEach(k => add(E.cx[k].family)); } catch (x) {}
+    try { GROUPS.forEach(k => add(S.g[k].family)); CKEYS.forEach(k => add(S.cx[k].family)); } catch (x) {}
+    return u;
+  }
+  function ensureUsed() { const u = usedIds(); S.fonts.forEach(e => { if (lazyKind(e) && u.has(e.id)) ensureMounted(e); }); }
 
   /* ========== 生成 CSS（高优先级，压过美化） ========== */
   const HI = Array.from({ length: 14 }, (_, i) => `:not(#fm-x${i})`).join('');
@@ -687,6 +720,7 @@
   let lastTop = null;
   function apply() {
     const cssAll = buildCSS();
+    try { ensureUsed(); } catch (x) {}
     const top = '@layer fmtop;' + (cssAll ? `@layer fmtop{${cssAll}}` : '');
     if (top !== lastTop) {
       lastTop = top; sbDirty = true;
@@ -1378,10 +1412,11 @@
     const tools = (open && !selMode) ? `<button class="fm-ib sm" data-act="nedit">${IC.edit}</button><button class="fm-ib sm dng" data-act="del">${IC.bin}</button>` : '';
     const head = `<div class="fm-lrow" data-act="lopen">${ck}<span class="nm">${esc(f.name)}</span><span class="fm-tag">${tagOf[f.kind]}</span>${tools}${selMode ? '' : (open ? IC.chevU : IC.chevD)}</div>`;
     if (!open || selMode) return `<div class="fm-li" data-id="${f.id}">${head}</div>`;
+    if (lazyKind(f) && !loaded.has(f.id)) ensureMounted(f);
     let st = '';
-    const needName = (f.kind === 'css' || f.kind === 'html') && !(f.fams && f.fams.length) && !f.famGuess;
+    const needName = (f.kind === 'css' || f.kind === 'html') && (!lazyKind(f) || loaded.has(f.id)) && !(f.fams && f.fams.length) && !f.famGuess;
     if (errs.get(f.id)) st = errs.get(f.id); else if (needName) st = '未检测到字体名，请在下方填写';
-    const guess = (f.kind === 'css' || f.kind === 'html') && !(f.fams && f.fams.length)
+    const guess = (f.kind === 'css' || f.kind === 'html') && (!lazyKind(f) || loaded.has(f.id)) && !(f.fams && f.fams.length)
       ? `<input type="text" class="fm-guess" placeholder="CSS 中的 font-family 名称" value="${esc(f.famGuess || '')}" style="margin:.4em 0 .3em">` : '';
     const ned = editing ? `<div class="fm-ned"><input type="text" class="fm-nm" value="${esc(f.name)}" placeholder="字体名称" autocomplete="off" spellcheck="false"><button class="fm-sbtn" data-act="nsave">保存</button><button class="fm-sbtn" data-act="nclear">清空</button></div>` : '';
     return `<div class="fm-li" data-id="${f.id}">${head}<div class="fm-lbody">${ned}
@@ -1534,7 +1569,7 @@
         if (!data) continue;
         const buf = unb64(data); try { await idbPut(e.id, buf); } catch (x) { mem.set(e.id, buf); }
       }
-      S.fonts.push(e); await mount(e).catch(() => false); n++;
+      S.fonts.push(e); if (!lazyKind(e)) await mount(e).catch(() => false); n++;
     }
     save(); apply(); return n;
   }
@@ -1772,6 +1807,8 @@
   }
   function entriesFromString(t) {
     t = String(t || '').trim(); if (!t) return [];
+    { const dm = /^data:text\/css(?:;charset=[^;,]+)?(;base64)?,([\s\S]*)$/i.exec(t);
+      if (dm) { try { t = dm[1] ? decodeURIComponent(escape(atob(dm[2]))) : decodeURIComponent(dm[2]); } catch (x) {} } }
     if (/<(link|style)\b/i.test(t)) {
       const d = new P.DOMParser().parseFromString(t, 'text/html');
       const links = [...d.querySelectorAll('link[rel~="stylesheet"],link[as="style"]')].map(l => l.getAttribute('href')).filter(Boolean);
@@ -1840,7 +1877,8 @@
       dupAdd(e, dd); ok.push(e);
     }
     ok.forEach(e => S.fonts.push(e));
-    await Promise.all(ok.filter(e => e.kind === 'css' || e.kind === 'html').map(e => mount(e).catch(() => false)));
+    const lz = ok.filter(lazyKind);
+    if (lz.length <= 5) await Promise.all(lz.map(e => ensureMounted(e)));
     if (ok.length) { save(); apply(); ok.forEach(warm); }
     return { ok: ok.length, bad };
   }
@@ -2478,7 +2516,7 @@
 
   /* ========== 启动 ========== */
   theme(); updEnable(); updBall(); apply(); applySize(); placeBall();
-  S.fonts.forEach(e => mount(e).then(() => { apply(); warm(e); UPDATE_UI(); }).catch(() => {}));
+  S.fonts.forEach(e => { if (lazyKind(e)) return; mount(e).then(() => { apply(); warm(e); UPDATE_UI(); }).catch(() => {}); });
   /* ===== 扩展页面入口（设置抽屉：打开面板 / 悬浮球 / 检查更新 / 版本号） ===== */
   const REPO = 'huixiangdanta/Pie-FontManager', EXT_DIR = 'Pie-FontManager', VER_FALLBACK = '1.0.0';
   let extT = 0, extMsgT = 0, extTry = 0, localVer = '', remoteVer = '', extBusy = false, extName = EXT_DIR, extGlobal = null, gitNew = false;
