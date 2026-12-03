@@ -280,31 +280,7 @@
   }
   let S = loadState(readLS());
 
-    /* 大体积的字体 CSS（内嵌 base64 等）放进 IndexedDB，localStorage 只存精简版：
-       localStorage 是整个酒馆所有插件共用的 5MB 额度，被占满后其它插件就存不进去 */
-    const BIGLIM = 4000;
-    const isBigF = f => !!f && (f.kind === 'css' || f.kind === 'html') && Array.isArray(f.styles) && f.styles.join('').length > BIGLIM;
-    const bigSaved = new Map();
-    let saveSeq = 0;
-    const lsFull = () => { try { P.localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} };
-    const save = () => {
-      const bigs = S.fonts.filter(isBigF);
-      if (!bigs.length) { lsFull(); return; }
-      const seq = ++saveSeq;
-      const need = bigs.filter(f => bigSaved.get(f.id) !== f.styles.join('\u0000'));
-      Promise.all(need.map(f => { const sig = f.styles.join('\u0000'); return idbPut('st:' + f.id, f.styles.slice()).then(() => { bigSaved.set(f.id, sig); }); }))
-        .then(() => {
-          if (seq !== saveSeq) return;
-          const slim = Object.assign({}, S, { fonts: S.fonts.map(f => isBigF(f) ? Object.assign({}, f, { styles: [], bigStyles: true }) : f) });
-          try { P.localStorage.setItem(KEY, JSON.stringify(slim)); } catch (e) {}
-        })
-        .catch(() => { if (seq === saveSeq) lsFull(); });
-    };
-    async function hydrateBig() {
-      for (const f of S.fonts.filter(x => x && x.bigStyles)) {
-        try { const v = await idbGet('st:' + f.id); if (Array.isArray(v)) { f.styles = v; bigSaved.set(f.id, v.join('\u0000')); delete f.bigStyles; } } catch (e) {}
-      }
-    }
+    const save = () => { try { P.localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} };
   let saveT = 0;
   const saveSoon = () => { if (saveT) return; saveT = later(() => { saveT = 0; save(); }, 300); };
 
@@ -423,6 +399,7 @@
 
   const famsFromText = t => { const s = new Set(); for (const m of String(t).matchAll(/@font-face\s*\{[^}]*?font-family\s*:\s*([^;}]+)/gi)) s.add(m[1].replace(/["']/g, '').trim()); return [...s]; };
   const absUrls = (t, base) => t.replace(/url\(\s*(['"]?)([^'")]+)\1\s*\)/g, (m, q, u) => /^(data:|https?:|\/\/|blob:)/i.test(u) ? m : `url("${new URL(u, base).href}")`);
+  const onlyFace = t => (String(t || '').match(/@font-face\s*\{[^}]*\}/gi) || []).join('\n');
   async function fetchCss(href, depth = 0) {
     const r = await P.fetch(href, { mode: 'cors', credentials: 'omit' });
     if (!r.ok) throw new Error('HTTP ' + r.status);
@@ -437,14 +414,22 @@
     return t;
   }
   function linkFallback(e, href) {
+    /* 无法跨域读取时：先尝试带 crossorigin 加载并只提取 @font-face；读不到就丢弃，绝不把整份样式表挂到页面上 */
     const l = doc.createElement('link');
-    l.rel = 'stylesheet'; l.href = href; l.dataset.fmFont = e.id;
+    l.rel = 'stylesheet'; l.href = href; l.crossOrigin = 'anonymous'; l.dataset.fmFont = e.id;
+    const drop = msg => { try { l.remove(); } catch (x) {} errs.set(e.id, msg); UPDATE_UI(); };
     l.onload = () => {
-      try { const set = new Set(e.fams || []); for (const r of l.sheet.cssRules) if (r.type === 5) { const f = r.style.getPropertyValue('font-family').replace(/["']/g, '').trim(); if (f) set.add(f); } e.fams = [...set]; } catch (x) {}
+      let css = '';
+      try { for (const r of l.sheet.cssRules) { if (r.type === 5) css += r.cssText + '\n'; } }
+      catch (x) { return drop('该样式链接不允许跨域读取，已为安全起见忽略；请改用字体文件或纯字体链接'); }
+      try { l.remove(); } catch (x) {}
+      if (!css) return drop('样式链接里没有找到 @font-face');
+      const st = doc.createElement('style'); st.dataset.fmFont = e.id; st.textContent = css; doc.head.appendChild(st);
+      try { const set = new Set(e.fams || []); famsFromText(css).forEach(n => set.add(n)); e.fams = [...set]; } catch (x) {}
       if (e.auto && e.fams && e.fams.length) { e.name = e.fams[0]; e.def = e.fams[0]; }
       save(); apply(); UPDATE_UI();
     };
-    l.onerror = () => { errs.set(e.id, '样式链接加载失败'); UPDATE_UI(); };
+    l.onerror = () => drop('样式链接加载失败');
     doc.head.appendChild(l);
   }
   async function mountCss(e) {
@@ -452,8 +437,10 @@
     for (const h of (e.links || [])) {
       try { texts.push(await fetchCss(h)); } catch (x) { linkFallback(e, h); }
     }
-    for (const t of texts) { const st = doc.createElement('style'); st.dataset.fmFont = e.id; st.textContent = t; doc.head.appendChild(st); }
-    const set = new Set(e.fams || []); texts.forEach(t => famsFromText(t).forEach(n => set.add(n)));
+    /* 安全处理：导入的样式表里只保留 @font-face，其余规则（body、*、弹窗等）全部丢弃，避免影响其他插件 */
+    const cleaned = texts.map(onlyFace).filter(Boolean);
+    for (const t of cleaned) { const st = doc.createElement('style'); st.dataset.fmFont = e.id; st.textContent = t; doc.head.appendChild(st); }
+    const set = new Set(e.fams || []); cleaned.forEach(t => famsFromText(t).forEach(n => set.add(n)));
     e.fams = [...set];
     if (e.auto && e.fams.length) { e.name = e.fams[0]; e.def = e.fams[0]; }
     return true;
@@ -528,8 +515,7 @@
   const SBAR = '.mes_text > :is(div,table,details,section,aside,article,center,fieldset,form,iframe,figure,header,footer,nav,main,dl)' + (HAS ? ':not(:has(> p))' : '')
     + ',#chat iframe,#chat .TH-render,.mes_text [class*="status" i],.mes_text [id*="status" i],.mes_text [class*="状态"],.mes_text [id*="状态"],.mes_text [data-statusbar]';
   const sbarSel = () => { const x = (S.sbarSel || '').trim(); if (x) { try { doc.querySelector(x); return SBAR + ',' + x; } catch (e) {} } return SBAR; };
-  let SBS = SBAR, NOSB = '', sbKey = '';
-  const SBA = 'data-fm-sbr';
+  let SBS = SBAR, NOSB = '';
   const PSE = ['::before', '::after', '::first-letter', '::first-line'];
   const FXDEF = '#e0e0e0';
   const NUMFACE = '@font-face{font-family:"FM-num";src:local("Helvetica Neue"),local("HelveticaNeue"),local("Roboto"),local("Arial"),local("Noto Sans"),local("Segoe UI");unicode-range:U+0030-0039}';
@@ -597,9 +583,8 @@
   function buildCSS() {
     FAMS = {}; VALS = {};
     EF = effState();
-    SBS = sbarSel(); NOSB = `:not([${SBA}]):not([${SBA}] *)`;
-    if (!S.enabled) { sbKey = ''; return ''; }
-    if (SBS !== sbKey) { sbKey = SBS; try { syncSb(); } catch (e) {} }
+    SBS = sbarSel(); NOSB = `:not(:is(${SBS})):not(:is(${SBS}) *)`;
+    if (!S.enabled) return '';
     const LS = 'div,span,p,li,a,em,i,q,u,s,del,blockquote,b,strong,small,pre,code,td,th,label,dd,dt,summary,font,mark,figcaption,ul,ol,section,article,center,.name_text,.mesIDDisplay,.timestamp,.mes_timer,.tokenCounterDisplay,.swipes-counter';
     const LW = 'div,span,p,li,a,em,i,q,u,s,del,blockquote,small,pre,code,td,th,label,dd,dt,summary,font,mark,figcaption,ul,ol,section,article,center,.name_text,.mesIDDisplay,.timestamp,.mes_timer,.tokenCounterDisplay,.swipes-counter';
     const GF = '*';
@@ -630,7 +615,7 @@
       }
       /* 美化里让字体变细 / 变粗 / 发光的写法（描边、阴影、可变字重）一并清掉，再套用管理器自己的粗细设置 */
       if (act) css += `${sel(base, o.famDesc || '*', xb)}{${wrap(rs)}}\n`;
-      if (act && !o.noFx) {
+      if (act) {
         css += `${base} :where(${PT})${xb}${o.textBase ? `,${base}${xb}` : ''}{filter:none!important;-webkit-filter:none!important}\n`;
         css += `${base} :where(${IT})${xb}{transform:none!important}\n`;
         if (o.textBase) css += `${R} #chat .mes${xb},${R} #chat .mes_block${xb}{filter:none!important;-webkit-filter:none!important}\n`;
@@ -654,7 +639,7 @@
     const ownS = g => own(g) || g.sbar;
     if (GG.size != null) css += `${R}{--mainFontSize:${GG.size}px!important}\n`;
     { const gf = famN(GM); if (gf) css += `${R}{--mainFontFamily:${gf}!important}\n`; }
-    css += grp(GM, `${R} body`, { famDesc: GF, sbar: G.global.sbar, noFx: true });
+    css += grp(GM, `${R} body`, { famDesc: GF, sbar: G.global.sbar });
     css += grp(CH, `${R} #chat`, { sbar: G.chat.sbar });
     if (CH.size != null) css += `${R} #chat{--mainFontSize:${CH.size}px!important}\n`;
     const T = `${R} #chat .mes_text`;
@@ -666,7 +651,7 @@
     if (ownS(G.user)) css += grp(uM, `${R} #chat .mes[is_user="true"] .mes_text`, { sbar: G.user.sbar, textBase: true });
     if (ownS(G.char)) css += grp(cM, `${R} #chat .mes:not([is_user="true"]) .mes_text`, { sbar: G.char.sbar, textBase: true });
     /* 状态栏自己的字号 / 粗细：默认不跟随，填了才单独生效 */
-    const sbs = (key, base) => { const g = G[key], d = []; if (g.sbSize != null) d.push(`font-size:${g.sbSize}px`); if (g.sbWeight != null) d.push(...weightDecls(g.sbWeight)); return d.length ? `${base} [${SBA}]${X},${base} [${SBA}] :where(*)${X}{${wrap(d)}}\n` : ''; };
+    const sbs = (key, base) => { const g = G[key], d = []; if (g.sbSize != null) d.push(`font-size:${g.sbSize}px`); if (g.sbWeight != null) d.push(...weightDecls(g.sbWeight)); return d.length ? `${base} :is(${SBS})${X},${base} :is(${SBS}) :where(*)${X}{${wrap(d)}}\n` : ''; };
     css += sbs('global', `${R} body`) + sbs('chat', `${R} #chat`) + sbs('text', `${R} #chat .mes_text`) + sbs('user', `${R} #chat .mes[is_user="true"]`) + sbs('char', `${R} #chat .mes:not([is_user="true"])`);
     let C = EF.colors;
     if (S.colorFollow) { const A = autoColors(); if (A) { C = Object.assign({}, A); for (const k of CKEYS) if (EF.colors[k]) C[k] = EF.colors[k]; } }
@@ -787,7 +772,7 @@
       }
       return ifrCache.get(e.id);
     }
-    return (e.links || []).map(l => `@import url(${JSON.stringify(l)});`).join('') + (e.styles || []).join('\n');
+    return (e.links || []).map(l => `@import url(${JSON.stringify(l)});`).join('') + (e.styles || []).map(onlyFace).join('\n');
   }
   let ifrBusy = false;
   async function iframeFix() {
@@ -812,18 +797,7 @@
       }
     } catch (x) {} finally { ifrBusy = false; }
   }
-  let inT = 0, mo = null, moTry = 0, inCost = 0;
-  const OWN = '#fm-panel,#fm-btn,#fm-wand,#fm-ext-settings';
-  function syncSb() {
-    if (!S.enabled) return;
-    let want; try { want = new Set(doc.querySelectorAll(SBS)); } catch (x) { return; }
-    doc.querySelectorAll('[' + SBA + ']').forEach(n => { if (!want.has(n)) n.removeAttribute(SBA); });
-    want.forEach(n => { if (!n.hasAttribute(SBA) && !(n.closest && n.closest(OWN))) n.setAttribute(SBA, ''); });
-  }
-  function markSb(n) {
-    if (!S.enabled || !n || n.nodeType !== 1 || (n.closest && n.closest(OWN))) return;
-    try { if (n.matches(SBS)) n.setAttribute(SBA, ''); n.querySelectorAll(SBS).forEach(x => x.setAttribute(SBA, '')); } catch (x) {}
-  }
+  let inT = 0, mo = null, moTry = 0;
   /* 状态栏不同步时：状态栏会从上层元素继承管理器的字体，所以把它「本来的字体」固定到它自己身上 */
   function sbFix() {
     if (sbDirty) { doc.querySelectorAll('[data-fm-sb]').forEach(e => { const l = e.getAttribute('data-fm-sb'); if (l && l !== '-') l.split(',').forEach(p => e.style.removeProperty(p)); e.removeAttribute('data-fm-sb'); }); sbDirty = false; }
@@ -850,14 +824,14 @@
     finally { styleEl.disabled = false; topEl.disabled = false; }
     todo.forEach(([e, props], i) => { const set = []; props.forEach((p, j) => { if (!e.style.getPropertyValue(p) && vals[i][j]) { e.style.setProperty(p, vals[i][j]); set.push(p); } }); e.setAttribute('data-fm-sb', set.length ? set.join(',') : '-'); });
   }
-  const inSoon = () => { if (inT) return; inT = later(() => { inT = 0; const t0 = P.performance.now(); try { syncSb(); } catch (x) {} inlineFix(); sbFix(); iframeFix(); inCost = P.performance.now() - t0; }, Math.min(3000, Math.max(250, inCost * 6))); };
+  const inSoon = () => { if (inT) return; inT = later(() => { inT = 0; inlineFix(); sbFix(); iframeFix(); }, 250); };
   function watchChat() {
     const c = doc.getElementById('chat');
     if (!c || !doc.body) { if (++moTry < 30) later(watchChat, 1000); return; }
-    try { mo = new P.MutationObserver(recs => { let cnt = 0, hit = false; for (const r of recs) { const t = r.target; if (t && t.nodeType === 1 && t.closest && t.closest(OWN)) continue; hit = true; for (const a of r.addedNodes) { if (++cnt > 300) break; markSb(a); } } if (hit) inSoon(); }); mo.observe(doc.body, { childList: true, subtree: true }); } catch (x) {}
+    try { mo = new P.MutationObserver(inSoon); mo.observe(doc.body, { childList: true, subtree: true }); } catch (x) {}
     inSoon();
   }
-  const ifrT = P.setInterval(() => { if (doc.hidden) return; try { syncSb(); } catch (x) {} inlineFix(); iframeFix(); }, 2000);
+  const ifrT = P.setInterval(() => { inlineFix(); iframeFix(); }, 2000);
 
   /* ========== 界面样式（无阴影 / 无模糊） ========== */
   const ui = doc.createElement('style'); ui.id = 'fm-ui-style';
@@ -1565,7 +1539,7 @@
     save(); apply(); return n;
   }
   function removeFont(e) {
-    unmount(e); idbDel(e.kind === 'file' ? e.id : 'st:' + e.id).catch(() => {});
+    unmount(e); if (e.kind === 'file') idbDel(e.id).catch(() => {});
     S.fonts = S.fonts.filter(f => f.id !== e.id);
     for (const k of GROUPS) if (S.g[k].family === 'f:' + e.id) S.g[k].family = '';
     for (const k of CKEYS) if (S.cx[k].family === 'f:' + e.id) S.cx[k].family = '';
@@ -1628,7 +1602,7 @@
     toast('已导出');
   }
   async function doImportAll(j) {
-    S.fonts.forEach(e => { unmount(e); idbDel(e.kind === 'file' ? e.id : 'st:' + e.id).catch(() => {}); });
+    S.fonts.forEach(e => { unmount(e); if (e.kind === 'file') idbDel(e.id).catch(() => {}); });
     S = loadState(Object.assign({}, j.state, { fonts: [] }));
     pick = null; libOpen.clear(); nameEdit.clear(); catEdit.clear(); selIds.clear(); selMode = false;
     await addPacked(j.fonts || [], true);
@@ -1959,7 +1933,7 @@
     apply(); save(); render(); toast('已重置字体和颜色样式');
   }
   function doResetAll() {
-    S.fonts.forEach(e => { unmount(e); idbDel(e.kind === 'file' ? e.id : 'st:' + e.id).catch(() => {}); });
+    S.fonts.forEach(e => { unmount(e); if (e.kind === 'file') idbDel(e.id).catch(() => {}); });
     S = DEF(); pick = null; q = ''; lq = ''; impMsg = ''; impType = ''; pvOpen.clear(); libOpen.clear(); ciOpen.clear(); nameEdit.clear(); catEdit.clear(); selIds.clear(); selMode = false; pvMenu = false;
     dr.url = dr.css = dr.html = dr.name = '';
     try { P.localStorage.removeItem(KEY); } catch (e) {}
@@ -2504,7 +2478,7 @@
 
   /* ========== 启动 ========== */
   theme(); updEnable(); updBall(); apply(); applySize(); placeBall();
-  hydrateBig().catch(() => {}).then(() => { S.fonts.forEach(e => mount(e).then(() => { apply(); warm(e); UPDATE_UI(); }).catch(() => {})); try { save(); } catch (e) {} });
+  S.fonts.forEach(e => mount(e).then(() => { apply(); warm(e); UPDATE_UI(); }).catch(() => {}));
   /* ===== 扩展页面入口（设置抽屉：打开面板 / 悬浮球 / 检查更新 / 版本号） ===== */
   const REPO = 'huixiangdanta/Pie-FontManager', EXT_DIR = 'Pie-FontManager', VER_FALLBACK = '1.0.0';
   let extT = 0, extMsgT = 0, extTry = 0, localVer = '', remoteVer = '', extBusy = false, extName = EXT_DIR, extGlobal = null, gitNew = false;
@@ -2658,7 +2632,6 @@
     doc.querySelectorAll('[data-fm-font]').forEach(n => n.remove());
     faces.forEach(f => { try { doc.fonts.delete(f); } catch (x) {} });
     doc.documentElement.removeAttribute('data-fm');
-    try { doc.querySelectorAll('[' + SBA + ']').forEach(n => n.removeAttribute(SBA)); } catch (x) {}
     delete P.__fm_cleanup;
   };
   P.__fm_cleanup = cleanup;
