@@ -323,23 +323,14 @@
     return '系统字体';
   }
 
-  /* 只列出本机真实存在、且彼此外观不同的内置字体 */
+  /* 内置字体固定为这 28 个，所有设备看到的一致（想增减，改下面这行 key 即可；key 见上方 PRE） */
+  const FIXED_KEYS = ['sys', 'serif', 'mono', 'cursive', 'fantasy', 'pingfang', 'yahei', 'hei', 'noto', 'song', 'notoserif', 'kai', 'fang', 'round', 'wawati', 'weibei', 'xingkai', 'libian', 'hanzipen', 'hannotate', 'yuppy', 'baoli', 'jp', 'ko', 'roboto', 'helv', 'arial', 'georgia'];
   let visP = null;
   function visiblePresets() {
     if (visP) return visP;
-    try {
-      const cv = doc.createElement('canvas').getContext('2d');
-      const PROBE = ['春风十里不如你永', 'Hamburgefonstiv', 'iiWWmm', '0123@&g', 'いろはヲ한글', '國體龍鳥'];
-      const sigOf = st => { cv.font = `72px ${st}`; return PROBE.map(t => cv.measureText(t).width.toFixed(2)).join('|'); };
-      const base = {}, seen = new Set(), out = [];
-      for (const p of PRE) {
-        const s = sigOf(p[2]);
-        if (!p[4]) { const g = p[3]; if (!base[g]) base[g] = sigOf(g); if (s === base[g]) continue; }
-        if (seen.has(s)) continue;
-        seen.add(s); out.push(p);
-      }
-      visP = out.length ? out : PRE;
-    } catch (e) { visP = PRE; }
+    const set = new Set(FIXED_KEYS);
+    const out = PRE.filter(p => set.has(p[0]));
+    visP = out.length ? out : PRE;
     return visP;
   }
 
@@ -858,14 +849,15 @@
     finally { styleEl.disabled = false; topEl.disabled = false; }
     todo.forEach(([e, props], i) => { const set = []; props.forEach((p, j) => { if (!e.style.getPropertyValue(p) && vals[i][j]) { e.style.setProperty(p, vals[i][j]); set.push(p); } }); e.setAttribute('data-fm-sb', set.length ? set.join(',') : '-'); });
   }
-  const inSoon = () => { if (inT) return; inT = later(() => { inT = 0; inlineFix(); sbFix(); iframeFix(); }, 250); };
+  const inSoon = () => { if (inT) return; inT = later(() => { inT = 0; try { inlineFix(); } catch (x) {} try { sbFix(); } catch (x) {} try { iframeFix(); } catch (x) {} }, 250); };
   function watchChat() {
     const c = doc.getElementById('chat');
     if (!c || !doc.body) { if (++moTry < 30) later(watchChat, 1000); return; }
-    try { mo = new P.MutationObserver(inSoon); mo.observe(doc.body, { childList: true, subtree: true }); } catch (x) {}
+    const mine = n => { try { const el = n && n.nodeType === 1 ? n : (n && n.parentElement); return !!(el && el.closest && el.closest('#fm-panel,#fm-btn,#fm-wand,#fm-ext-settings')); } catch (x) { return false; } };
+    try { mo = new P.MutationObserver(ms => { try { if (ms.every(m => mine(m.target))) return; } catch (x) {} inSoon(); }); mo.observe(doc.body, { childList: true, subtree: true }); } catch (x) {}
     inSoon();
   }
-  const ifrT = P.setInterval(() => { inlineFix(); iframeFix(); }, 2000);
+  const ifrT = P.setInterval(() => { try { if (doc.hidden) return; inlineFix(); } catch (x) {} try { iframeFix(); } catch (x) {} }, 2000);
 
   /* ========== 界面样式（无阴影 / 无模糊） ========== */
   const ui = doc.createElement('style'); ui.id = 'fm-ui-style';
@@ -2713,13 +2705,14 @@
   tryExt();
   tryWand(); watchChat();
   let lastTheme = curTheme();
-  const themeT = P.setInterval(() => {
+  const themeT = P.setInterval(() => { try {
+    if (doc.hidden) return;
     const c = curTheme(); let rec = false;
     if (c && c !== S.lastTheme) { S.lastTheme = c; if (S.use && S.use.theme !== c) S.use = null; rec = true; save(); }
     if (c === lastTheme && !rec) return;
     lastTheme = c; apply(); theme();
     if (panel.style.display === 'flex' && !pick && (rec || S.tab === 'fonts' || S.tab === 'look' || (S.tab === 'color' && S.colorFollow))) render();
-  }, 1500);
+  } catch (x) {} }, 1500);
 
   const cleanup = () => {
     clearTimeout(applyT); clearTimeout(saveT); clearTimeout(toastT); clearTimeout(warmT); clearTimeout(wandT); clearTimeout(extT); clearInterval(themeT); clearInterval(ifrT); clearTimeout(inT); clearTimeout(ballTapT); try { mo && mo.disconnect(); } catch (x) {}
