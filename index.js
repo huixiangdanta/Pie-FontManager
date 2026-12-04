@@ -65,7 +65,7 @@
   const STYLE_ITEMS = CITEMS.filter(c => c[0] !== 'text');
   const STYLE_KEYS = STYLE_ITEMS.map(c => c[0]);
   const newGroup = () => ({ family: '', size: null, lineHeight: null, para: null, ls: null, weight: null, bold: false, thin: false, sys: false, sbar: false, numSys: true, sbSize: null, sbWeight: null });
-  const newFx = () => ({ line: '', lineColor: '', lpos: '', lth: null, loff: null, lround: '', lrad: null, mark: '', markColor: '', grad: '', markColor2: '', round: '', rad: null });
+  const newFx = () => ({ line: '', lineColor: '', lpos: '', lth: null, loff: null, lround: '', lrad: null, mark: '', markColor: '', grad: '', markColor2: '', round: '', rad: null, mwrap: false });
   const newCx = () => ({ family: '', size: null, weight: null, bold: false, thin: false });
   const UD = { fs: 13, pw: 330, ph: 520, ballTr: 0, ballSize: 44, ballIconSize: 50, panelTr: 0 };
   const DEFUI = () => ({ bg: 'gray', custom: '#f4f4f5', panel: null, btn: null, pw: null, ph: null, fs: null, fc: '', pf: '', ball: false, ballV: 2, v3: 1, ballHidden: false, ballColor: '', ballFollow: false, ballTr: null, ballSize: null, ballShape: 'circle', ballBorder: true, ballBorderColor: '', ballDot: '', ballDotOff: '', ballDotOn: false, ballDotBorder: true, ballDotBorderColor: '', ballIcon: 'star', ballIconSolid: false, panelTr: null, ballIconSize: null, ballIconColor: '', v5: 1, v6: 1, v7: 1, fold: { builtin: true, mine: false, libMine: false, pv: false, pvSaved: false, theme: false, recipe: false, fontList: false, ballShape: true, ballColorSec: true, ballSizeSec: true, ballTrSec: true, ballBorderSec: true, ballDotSec: true, ballIconSec: true } });
@@ -255,7 +255,7 @@
       const f = s.fx[k], pick = (v, arr) => arr.includes(v) ? v : '', num = v => (typeof v === 'number' && isFinite(v)) ? v : null;
       f.line = pick(f.line, ['', 'none', 'solid', 'double', 'wavy', 'dashed', 'ddash', 'dotted', 'ddot', 'dotmark', 'box', 'dbox']); f.lround = pick(f.lround, ['', 'sq', 'rd']); f.lrad = num(f.lrad); f.lpos = pick(f.lpos, ['', 'under', 'over', 'through', 'both']);
       f.mark = pick(f.mark, ['', 'none', 'full', 'half', 'third', 'upper']); f.grad = pick(f.grad, ['', 'h', 'v']); f.round = pick(f.round, ['', 'sq', 'rd']);
-      f.lth = num(f.lth); f.loff = num(f.loff); f.rad = num(f.rad);
+      f.lth = num(f.lth); f.loff = num(f.loff); f.rad = num(f.rad); f.mwrap = !!f.mwrap;
       for (const c of ['lineColor', 'markColor', 'markColor2']) if (typeof f[c] !== 'string') f[c] = '';
     }
     for (const k of CKEYS) { s.cx[k].family = fixVal(s.cx[k].family); s.cx[k].bold = !!s.cx[k].bold; s.cx[k].thin = !!s.cx[k].thin && !s.cx[k].bold; }
@@ -561,6 +561,7 @@
     const pos = f.lpos || (k === 'del' ? 'through' : 'under');
     const dec = pos === 'over' ? 'overline' : pos === 'through' ? 'line-through' : 'underline';
     const over = pos === 'over';
+    let P = 0;
     if (f.line === 'none') d.push('text-decoration-line:none', 'border-bottom:0');
     else if (['solid', 'double', 'wavy', 'dashed', 'dotted'].includes(f.line)) {
       d.push('border-bottom:0', `text-decoration-line:${dec}`, `text-decoration-style:${f.line}`, `text-decoration-thickness:${th}px`, `text-underline-offset:${off}px`, 'text-decoration-skip-ink:none');
@@ -568,12 +569,14 @@
     } else if (f.line === 'ddash' || f.line === 'ddot') {
       /* 两条线都用同一种底纹画，粗细、花纹完全一致，间距只有一条线的宽度 */
       const off0 = f.loff == null ? 0 : f.loff, gap = th + 1, dash = Math.max(4, th * 4), hole = Math.max(3, th * 3);
+      P = off0 + 2 * th + gap;
       const img = f.line === 'ddash' ? `linear-gradient(90deg,${col} ${dash}px,transparent ${dash}px)` : `radial-gradient(circle closest-side,${col} 90%,transparent 100%)`;
       const size = f.line === 'ddash' ? `${dash + hole}px ${th}px` : `${th * 2 + 1}px ${th}px`;
       for (let i = 0; i < 2; i++) { const y = i * (th + gap); layers.push({ img, pos: over ? `0 ${y}px` : `0 calc(100% - ${y}px)`, size, rep: 'repeat-x' }); }
       d.push('text-decoration-line:none', 'border-top:0', 'border-bottom:0', `padding-${over ? 'top' : 'bottom'}:${off0 + 2 * th + gap}px`);
     } else if (f.line === 'dotmark') {
       const dia = Math.max(2, th * 3), off0 = f.loff == null ? 0 : f.loff;
+      P = off0 + dia;
       layers.push({ img: `radial-gradient(circle closest-side,${col} 90%,transparent 100%)`, pos: over ? '0 0' : '0 100%', size: `1em ${dia}px`, rep: 'repeat-x' });
       d.push('text-decoration-line:none', 'border-top:0', 'border-bottom:0', `padding-${over ? 'top' : 'bottom'}:${off0 + dia}px`);
     } else if (f.line === 'box' || f.line === 'dbox') {
@@ -585,7 +588,16 @@
       const c1 = f.markColor || FXDEF, c2 = f.markColor2 || '#ffffff';
       const img = f.grad ? `linear-gradient(${f.grad === 'v' ? '180deg' : '90deg'},${c1},${c2})` : `linear-gradient(${c1},${c1})`;
       const z = { full: ['100% 100%', '0 0'], half: ['100% 50%', '0 100%'], third: ['100% 34%', '0 100%'], upper: ['100% 50%', '0 0'] }[f.mark] || ['100% 100%', '0 0'];
-      mk = { img, pos: z[1], size: z[0], rep: 'no-repeat' };
+      let zs = z[0], zp = z[1];
+      /* 不包裹划线：涂色只铺在文字区域，把划线所在的那一圈留出来 */
+      if (!f.mwrap && P > 0) {
+        const fr = { full: 1, half: 0.5, third: 0.34, upper: 0.5 }[f.mark] || 1, low = f.mark === 'half' || f.mark === 'third';
+        zs = `100% calc(${+(fr * 100).toFixed(2)}% - ${+(fr * P).toFixed(2)}px)`;
+        zp = over ? (low || f.mark === 'full' ? '0 100%' : `0 ${P}px`) : (low ? `0 calc(100% - ${P}px)` : '0 0');
+      }
+      mk = { img, pos: zp, size: zs, rep: 'no-repeat' };
+      /* 包裹划线：让涂色的范围一直延伸到划线 */
+      if (f.mwrap && ['solid', 'double', 'wavy', 'dashed', 'dotted'].includes(f.line) && pos !== 'through') d.push(`padding-${over ? 'top' : 'bottom'}:max(0px,calc(${off + th}px - .2em))`);
       if (f.round === 'sq') d.push('border-radius:0');
       else if (f.round === 'rd') d.push(`border-radius:${f.rad == null ? 6 : f.rad}px`, 'padding-left:.25em', 'padding-right:.25em');
     }
@@ -594,6 +606,7 @@
       if (mk || f.mark === 'none') d.push(`background:${all.map(l => `${l.img} ${l.pos} / ${l.size} ${l.rep}`).join(',')}`);
       else d.push(`background-image:${all.map(l => l.img).join(',')}`, `background-position:${all.map(l => l.pos).join(',')}`, `background-size:${all.map(l => l.size).join(',')}`, `background-repeat:${all.map(l => l.rep).join(',')}`);
       d.push('-webkit-box-decoration-break:clone', 'box-decoration-break:clone');
+      if (mk && f.mwrap && (f.line === 'box' || f.line === 'dbox')) d.push(`background-origin:${all.map(l => l === mk ? 'border-box' : 'padding-box').join(',')}`);
       if (top) { const cl = all.map(l => l.clip || 'border-box').join(','); d.push(`-webkit-background-clip:${cl}`, `background-clip:${cl}`); }
     } else if (f.mark === 'none') d.push('background:none');
     return d;
@@ -698,13 +711,14 @@
     if (C.text) {
       const gt = gParse(C.text);
       if (gt.dir) css += `${T}${x2T},${T} :where(p,li,a)${x2T}{${wrap(gDecls(gt))}}\n`;
-      else css += `${T}${x2T},${T} :where(p,span,li,div,a)${x2T}{color:${C.text}!important}\n`;
+      else css += `${T}${x2T},${T} :where(p,span,li,div,a)${x2T}{color:${C.text}!important;-webkit-text-fill-color:currentcolor!important;text-shadow:none!important}\n`;
     }
     for (const k of CKEYS) {
       if (k === 'text') continue;
       const c = C[k], x = EF.cx[k], fam = resolveFamily(x.family);
       const d = [];
       const gc = gParse(c), c0 = gc.dir ? gc.c1 : c;
+      if (c && !gc.dir) d.push('-webkit-text-fill-color:currentcolor', 'text-shadow:none');
       if (c) { d.push(`color:${c0}`); if (k === 'u' || k === 'del') d.push(`text-decoration-color:${c0}`); }
       if (fam) d.push(`font-family:${fam}`);
       if (x.size != null) d.push(`font-size:${x.size}px`);
@@ -1387,12 +1401,12 @@
         + (fr ? fxT('边角') + chips(FXR, 'lround', f.lround) + (f.lround === 'rd' ? fxNum(k, 'lrad', '圆角大小', '6px', f.lrad) : '') : '')) + `</div>`;
     const c2 = `<div class="fm-card" style="margin-top:.5em">` + fxLab('涂色', 'mark') + chips(FXM, 'mark', f.mark)
       + fxDim(mo, fxT('样式') + chips(FXG, 'grad', f.grad) + fxCol(k, 'mark', f.grad ? '渐变起点色' : '涂色颜色', f.markColor, '默认灰', FXDEF) + (f.grad ? fxCol(k, 'mark2', '渐变终点色', f.markColor2, '默认白', '#ffffff') : '')
-        + fxT('边角') + chips(FXR, 'round', f.round) + (f.round === 'rd' ? fxNum(k, 'rad', '圆角大小', '6px', f.rad) : '')) + `</div>`;
+        + `<div class="fm-prw"><span class="fm-pl">包裹划线</span>${swH('mwrap', f.mwrap)}</div>` + fxT('边角') + chips(FXR, 'round', f.round) + (f.round === 'rd' ? fxNum(k, 'rad', '圆角大小', '6px', f.rad) : '')) + `</div>`;
     return c1 + c2;
   };
   const phCtl = (v, d) => colorCtl(v, d, d).replace('class="hx"', 'class="hx" data-phg="1"');
   const mainCtl = v => { const g = gParse(v); return g.dir ? phCtl(g.c1 === GD1 ? '' : g.c1, GD1) : colorCtl(v); };
-  const rcBtn = `<button class="fm-ib sm" data-act="ccrs" title="重置颜色">${IC.rcol}</button>`;
+  const rcBtn = `<button class="fm-ib sm" data-act="ccrs" title="重置颜色">${IC.close}</button>`;
   const GCH = [['', '纯色'], ['h', '横向渐变'], ['v', '竖向渐变']];
   const gradBlock = (k, v) => { const g = gParse(v); return `<div class="fm-card" style="margin-top:.5em"><div class="fm-prw"><span class="fm-pl">颜色样式</span></div><div class="fm-lgs" style="padding:.2em 0 .6em">${GCH.map(([d, n]) => `<span class="fm-lg ${g.dir === d ? 'on' : ''}" data-act="cgset" data-k="${k}" data-v="${d}">${n}</span>`).join('')}</div>${g.dir ? `<div class="fm-prw" data-gc2="${k}"><span class="fm-pl">渐变终点色</span>${phCtl(g.c2 === GD2 ? '' : g.c2, GD2)}</div>` : ''}</div>`; };
   function tabColor() {
@@ -1402,7 +1416,7 @@
     const top = `<button class="fm-rsall" data-act="crsall" style="color:var(--fg);margin:.2em 0 .6em">${IC.reset}<span>全部恢复默认</span></button>
       <div class="fm-card fm-bar1"><div class="fm-prw"><span class="fm-pl">跟随酒馆</span>${swH('cfollow', S.colorFollow)}</div></div>
       <div class="fm-lbr"><span>正文样式</span></div>
-      <div class="fm-card"><div class="fm-ci" data-c="text"><div class="fm-c" data-act="cmore" style="cursor:pointer"><span class="pv text" style="${esc(gPv(tv))}">正文</span>${mainCtl(tv)}${rcBtn}<button class="fm-ib sm" data-act="crs" title="重置全部样式">${IC.reset}</button><button class="fm-ib sm" data-act="cmore">${ciOpen.has('text') ? IC.chevU : IC.chevD}</button></div>${ciOpen.has('text') ? `<div class="fm-more">${gradBlock('text', tv)}</div>` : ''}</div></div>`;
+      <div class="fm-card"><div class="fm-ci" data-c="text"><div class="fm-c" data-act="cmore" style="cursor:pointer"><span class="pv text" style="${esc(gPv(tv))}">正文</span>${mainCtl(tv)}${rcBtn}<button class="fm-ib sm" data-act="cmore">${ciOpen.has('text') ? IC.chevU : IC.chevD}</button></div>${ciOpen.has('text') ? `<div class="fm-more">${gradBlock('text', tv)}</div>` : ''}</div></div>`;
     const items = STYLE_ITEMS.map(([k, n]) => {
       const v = eff(k), x = S.cx[k], open = ciOpen.has(k);
       const more = open ? `<div class="fm-more">${gradBlock(k, v)}${selRow(`data-c="${k}"`, x.family, true)}${prow(`data-cx="${k}"`, x, CXPARAMS)}
@@ -2251,10 +2265,11 @@
     else if (a === 'balldocrs') { S.ui.ballDotOff = ''; theme(); save(); render(); }
     else if (a === 'balliccrs') { S.ui.ballIconColor = ''; theme(); save(); render(); }
 
+    else if (a === 'mwrap') { const k = t.closest('.fm-ci').dataset.c; S.fx[k].mwrap = !S.fx[k].mwrap; apply(); save(); render(); }
     else if (a === 'fxset') { const k = t.closest('.fm-ci').dataset.c; S.fx[k][t.dataset.f] = t.dataset.v; apply(); save(); render(); }
     else if (a === 'fxrs') {
       const k = t.closest('.fm-ci').dataset.c, f = S.fx[k], n = newFx();
-      const ks = t.dataset.w === 'line' ? ['line', 'lineColor', 'lpos', 'lth', 'loff', 'lround', 'lrad'] : ['mark', 'markColor', 'grad', 'markColor2', 'round', 'rad'];
+      const ks = t.dataset.w === 'line' ? ['line', 'lineColor', 'lpos', 'lth', 'loff', 'lround', 'lrad'] : ['mark', 'markColor', 'grad', 'markColor2', 'round', 'rad', 'mwrap'];
       ks.forEach(x => f[x] = n[x]); apply(); save(); render();
     }
     else if (a === 'fxcrs') { const r = t.closest('[data-fxk]'); S.fx[r.dataset.fx][FXC[r.dataset.fxk]] = ''; apply(); save(); render(); }
