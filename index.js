@@ -665,7 +665,7 @@
     const GM = mergeG(GG), CH = mergeG(GG, G.chat), TX = mergeG(GG, G.chat, GT);
     const own = g => !!g.family || g.sys || g.bold || g.thin || ['size', 'lineHeight', 'para', 'ls', 'weight'].some(k => g[k] != null);
     const ownS = g => own(g) || g.sbar;
-    if (GG.size != null) css += `${R}{--mainFontSize:${GG.size}px!important}\n`;
+    if (GG.size != null) css += `${R} body{--mainFontSize:${GG.size}px!important}\n`;
     { const gf = famN(GM); if (gf) css += `${R}{--mainFontFamily:${gf}!important}\n`; }
     css += grp(GM, `${R} body`, { famDesc: GF, sbar: G.global.sbar });
     css += grp(CH, `${R} #chat`, { sbar: G.chat.sbar });
@@ -772,7 +772,7 @@
   function inlineFix() {
     doc.querySelectorAll('[style*="font"], [style*="line-height"], [style*="letter-spacing"], [data-fm-ov]').forEach(n => {
       try {
-        if (n.closest('#fm-panel,#fm-btn,#fm-wand')) return;
+        if (n.closest('#fm-panel,#fm-btn,#fm-wand') || n.hasAttribute('data-fm-tp')) return;
         let saved = {}; const raw = n.getAttribute('data-fm-ov');
         if (raw) { try { saved = JSON.parse(raw); } catch (x) {} if (!saved || typeof saved !== 'object') saved = {}; }
         const want = S.enabled ? valsFor(n) : null;
@@ -853,7 +853,37 @@
     finally { styleEl.disabled = false; topEl.disabled = false; }
     todo.forEach(([e, props], i) => { const set = []; props.forEach((p, j) => { if (!e.style.getPropertyValue(p) && vals[i][j]) { e.style.setProperty(p, vals[i][j]); set.push(p); } }); e.setAttribute('data-fm-sb', set.length ? set.join(',') : '-'); });
   }
-  const inSoon = () => { if (inT) return; inT = later(() => { inT = 0; try { inlineFix(); } catch (x) {} try { sbFix(); } catch (x) {} try { iframeFix(); } catch (x) {} }, 250); };
+
+  /* ========== 顶栏锁定：全局字号只管内容，不改顶栏（美化顶栏的按钮常按字号换算位置，字号一变就会错位） ========== */
+  const TP_PROPS = ['font-size', '--mainFontSize'];
+  let tpSig = '', tpT = 0;
+  function tpClear() {
+    doc.querySelectorAll('[data-fm-tp]').forEach(n => { TP_PROPS.forEach(p => n.style.removeProperty(p)); n.removeAttribute('data-fm-tp'); });
+  }
+  function topFix(again) {
+    const holder = doc.getElementById('top-settings-holder'), bar = doc.getElementById('top-bar');
+    if (!holder && !bar) return;
+    const want = !!(S.enabled && EF && EF.g && EF.g.global && EF.g.global.size != null);
+    if (!want) { if (tpSig) { tpClear(); tpSig = ''; } return; }
+    const sig = (lastTop || '') + '|' + curTheme();
+    const missing = holder ? !holder.hasAttribute('data-fm-tp') : !bar.hasAttribute('data-fm-tp');
+    if (sig === tpSig && !missing) return;
+    const changed = sig !== tpSig;
+    tpSig = sig;
+    tpClear();
+    const read = el => { const cs = P.getComputedStyle(el); return [cs.getPropertyValue('font-size'), cs.getPropertyValue('--mainFontSize').trim()]; };
+    const panels = holder ? [...holder.querySelectorAll('.drawer-content')] : [];
+    const targets = [...doc.querySelectorAll('#top-bar,#top-settings-holder,#top-settings-holder .drawer,#top-settings-holder .drawer-toggle,#top-settings-holder .drawer-icon')];
+    const pv = panels.map(read);
+    let tv = [];
+    styleEl.disabled = true; topEl.disabled = true;
+    try { tv = targets.map(read); } finally { styleEl.disabled = false; topEl.disabled = false; }
+    const put = (el, v) => { if (v[0]) el.style.setProperty('font-size', v[0], 'important'); if (v[1]) el.style.setProperty('--mainFontSize', v[1], 'important'); el.setAttribute('data-fm-tp', '1'); };
+    targets.forEach((el, i) => put(el, tv[i]));
+    panels.forEach((el, i) => put(el, pv[i]));
+    if (changed && !again) { clearTimeout(tpT); tpT = later(() => { tpSig = ''; try { topFix(true); } catch (x) {} }, 1200); }
+  }
+  const inSoon = () => { if (inT) return; inT = later(() => { inT = 0; try { inlineFix(); } catch (x) {} try { sbFix(); } catch (x) {} try { iframeFix(); } catch (x) {} try { topFix(); } catch (x) {} }, 250); };
   function watchChat() {
     const c = doc.getElementById('chat');
     if (!c || !doc.body) { if (++moTry < 30) later(watchChat, 1000); return; }
@@ -2726,6 +2756,7 @@
     doc.removeEventListener('dblclick', wake, true);
     ['fm-style', 'fm-style-top', 'fm-ui-style', 'fm-btn', 'fm-panel', 'fm-wand', 'fm-ext-settings', 'fm-ext-style'].forEach(id => { const n = doc.getElementById(id); if (n) n.remove(); });
     doc.querySelectorAll('[data-fm-font]').forEach(n => n.remove());
+    try { clearTimeout(tpT); tpClear(); } catch (x) {}
     faces.forEach(f => { try { doc.fonts.delete(f); } catch (x) {} });
     doc.documentElement.removeAttribute('data-fm');
     delete P.__fm_cleanup;
