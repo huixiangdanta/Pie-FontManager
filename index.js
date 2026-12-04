@@ -536,7 +536,7 @@
   /* 「状态栏」= 聊天里插入的 HTML：正文顶层的 div / table / details 等块（里面没有普通段落 p）、iframe，
      以及类名 / id 含 status、状态 的元素；还可以在「全局」页填自定义选择器 */
   const HAS = (() => { try { doc.querySelector(':has(a)'); return true; } catch (e) { return false; } })();
-  const SBAR = '.mes_text > :is(div,table,details,section,aside,article,center,fieldset,form,iframe,figure,header,footer,nav,main,dl)' + (HAS ? ':not(:has(> p))' : '')
+  const SBAR = '.mes_text > ' + (HAS ? ':not(:has(> p))' : '') + ':is(div,table,details,section,aside,article,center,fieldset,form,iframe,figure,header,footer,nav,main,dl)'
     + ',#chat iframe,#chat .TH-render,.mes_text [class*="status" i],.mes_text [id*="status" i],.mes_text [class*="状态"],.mes_text [id*="状态"],.mes_text [data-statusbar]';
   const sbarSel = () => { const x = (S.sbarSel || '').trim(); if (x) { try { doc.querySelector(x); return SBAR + ',' + x; } catch (e) {} } return SBAR; };
   let SBS = SBAR, NOSB = '';
@@ -616,7 +616,7 @@
     const IT = 'span,em,i,u,b,strong,a,q,small,mark,font,del,s,code';
     const thinC = (followVars() || { bg: '#ffffff' }).bg;
     const sel = (b, d, x) => d ? `${b}${x},${b} :where(${d})${x}` : `${b}${x}`;
-    const pse = (b, x, decl) => PSE.map(p => `${b}${x}${p},${b} :where(*)${x}${p}`).join(',') + `{${decl}}\n`;
+    const pse = (b, x, decl, list) => (list || PSE).map(p => `${b}${x}${p},${b} :where(*)${x}${p}`).join(',') + `{${decl}}\n`;
     const wrap = arr => arr.map(x => x + '!important').join(';');
     const grp = (g, base, o) => {
       const xb = XB + (o.sbar ? '' : NOSB);
@@ -632,14 +632,18 @@
       const wr = (fam && g.weight == null) ? ['font-weight:400'] : [];
       if (o.famDesc) {
         if (a.length) css += `${sel(base, '', xb)}{${wrap(a)}}\n`;
-        if (fam) css += `${sel(base, o.famDesc, xb)}{font-family:${fam}!important}\n`;
+        const blk = [];
+        if (fam) blk.push(`font-family:${fam}!important`);
+        if (act) blk.push(wrap(rs));
+        if (blk.length) css += `${sel(base, o.famDesc, xb)}{${blk.join(';')}}\n`;
       } else {
         if (fam) css += `${sel(base, '*', xb)}{font-family:${fam}!important}\n`;
         if (a.length) css += `${sel(base, LS, xb)}{${wrap(a)}}\n`;
       }
       /* 美化里让字体变细 / 变粗 / 发光的写法（描边、阴影、可变字重）一并清掉，再套用管理器自己的粗细设置 */
-      if (act) css += `${sel(base, o.famDesc || '*', xb)}{${wrap(rs)}}\n`;
-      if (act) {
+      if (act && !o.famDesc) css += `${sel(base, '*', xb)}{${wrap(rs)}}\n`;
+      /* filter / transform 只在聊天范围内清掉（全局范围会误伤美化顶栏按钮等靠 transform 定位的元素） */
+      if (act && !o.famDesc) {
         css += `${base} :where(${PT})${xb}${o.textBase ? `,${base}${xb}` : ''}{filter:none!important;-webkit-filter:none!important}\n`;
         css += `${base} :where(${IT})${xb}{transform:none!important}\n`;
         if (o.textBase) css += `${R} #chat .mes${xb},${R} #chat .mes_block${xb}{filter:none!important;-webkit-filter:none!important}\n`;
@@ -648,9 +652,9 @@
       if (wd.length) css += `${sel(base, o.famDesc ? o.famDesc : LW, xb)}{${wrap(wd)}}\n`;
       const pd = [];
       if (fam) pd.push(`font-family:${fam}`);
-      if (g.size != null) pd.push(`font-size:${g.size}px`);
-      if (g.weight != null) pd.push(...weightDecls(g.weight));
-      if (pd.length) css += pse(base, xb, wrap(pd));
+      if (g.size != null && !o.famDesc) pd.push(`font-size:${g.size}px`);
+      if (g.weight != null && !o.famDesc) pd.push(...weightDecls(g.weight));
+      if (pd.length) css += pse(base, xb, wrap(pd), o.famDesc ? ['::before', '::after'] : null);
       if (g.para != null) css += `${base} p${xb}{margin-top:0!important;margin-bottom:${g.para}px!important}\n`;
       return css;
     };
