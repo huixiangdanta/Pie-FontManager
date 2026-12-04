@@ -10,6 +10,13 @@
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
   const later = (fn, ms) => P.setTimeout(fn, ms);
   const isHex6 = v => /^#[0-9a-f]{6}$/i.test(v || '');
+  /* 渐变文字颜色：直接存成 linear-gradient(90deg|180deg,起点色,终点色) 字符串，放在原来的颜色字段里 */
+  const GTOK = '((?:[^,()]|\\([^)]*\\))+?)';
+  const GRE = new RegExp('^linear-gradient\\((90|180)deg,\\s*' + GTOK + '\\s*,\\s*' + GTOK + '\\s*\\)$', 'i');
+  const gParse = v => { const m = GRE.exec(String(v || '').trim()); return m ? { dir: m[1] === '180' ? 'v' : 'h', c1: m[2], c2: m[3] } : { dir: '', c1: v || '', c2: '' }; };
+  const gBuild = (dir, c1, c2) => `linear-gradient(${dir === 'v' ? 180 : 90}deg,${c1},${c2})`;
+  const gDecls = g => ['color:transparent', `background-image:${gBuild(g.dir, g.c1, g.c2)}`, '-webkit-background-clip:text', 'background-clip:text', '-webkit-box-decoration-break:clone', 'box-decoration-break:clone'];
+  const gPv = v => { const g = gParse(v); return g.dir ? `color:transparent;background-image:${gBuild(g.dir, g.c1, g.c2)};-webkit-background-clip:text;background-clip:text` : `color:${v || 'inherit'}`; };
 
   /* ========== SVG 图标 ========== */
   const I = d => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
@@ -684,17 +691,26 @@
     let C = EF.colors;
     if (S.colorFollow) { const A = autoColors(); if (A) { C = Object.assign({}, A); for (const k of CKEYS) if (EF.colors[k]) C[k] = EF.colors[k]; } }
     const nsb = G.text.sbar ? '' : NOSB, xbT = XB + nsb, x2T = X2 + nsb;
-    if (C.text) css += `${T}${x2T},${T} :where(p,span,li,div,a)${x2T}{color:${C.text}!important}\n`;
+    if (C.text) {
+      const gt = gParse(C.text);
+      if (gt.dir) css += `${T}${x2T},${T} :where(p,li,a)${x2T}{${wrap(gDecls(gt))}}\n`;
+      else css += `${T}${x2T},${T} :where(p,span,li,div,a)${x2T}{color:${C.text}!important}\n`;
+    }
     for (const k of CKEYS) {
       if (k === 'text') continue;
       const c = C[k], x = EF.cx[k], fam = resolveFamily(x.family);
       const d = [];
-      if (c) { d.push(`color:${c}`); if (k === 'u' || k === 'del') d.push(`text-decoration-color:${c}`); }
+      const gc = gParse(c), c0 = gc.dir ? gc.c1 : c;
+      if (c) { d.push(`color:${c0}`); if (k === 'u' || k === 'del') d.push(`text-decoration-color:${c0}`); }
       if (fam) d.push(`font-family:${fam}`);
       if (x.size != null) d.push(`font-size:${x.size}px`);
       if (x.weight != null) d.push(...weightDecls(x.weight));
       d.push(...boostDecls(x, thinC));
-      d.push(...fxDecls(k, EF.fx[k]));
+      const fd = fxDecls(k, EF.fx[k]); d.push(...fd);
+      if (gc.dir && !fd.some(x => /^background/.test(x))) {
+        d.push(...gDecls(gc));
+        if (!EF.fx[k].lineColor) { d.push(`text-decoration-color:${gc.c1}`); if (/box/.test(EF.fx[k].line || '')) d.push(`border-color:${gc.c1}`); }
+      }
       if (!d.length) continue;
       const sels = CEL[k].map(e => `${T} ${e}${xbT}`);
       if (k === 'blockquote') sels.push(`${T} blockquote :where(p,span,li)${X}${nsb}`);
@@ -1355,6 +1371,8 @@
         + fxT('边角') + chips(FXR, 'round', f.round) + (f.round === 'rd' ? fxNum(k, 'rad', '圆角大小', '6px', f.rad) : '')) + `</div>`;
     return c1 + c2;
   };
+  const GCH = [['', '纯色'], ['h', '横向渐变'], ['v', '竖向渐变']];
+  const gradBlock = (k, v) => { const g = gParse(v); return `<div class="fm-card" style="margin-top:.5em"><div class="fm-prw"><span class="fm-pl">颜色样式</span></div><div class="fm-lgs" style="padding:.2em 0 .6em">${GCH.map(([d, n]) => `<span class="fm-lg ${g.dir === d ? 'on' : ''}" data-act="cgset" data-k="${k}" data-v="${d}">${n}</span>`).join('')}</div>${g.dir ? `<div class="fm-prw" data-gc2="${k}"><span class="fm-pl">渐变终点色</span>${colorCtl(g.c2, '终点色', '#7afcff')}</div><div class="fm-sub">上方的颜色为渐变起点色</div>` : ''}</div>`; };
   function tabColor() {
     const A = S.colorFollow ? autoColors() : null;
     const eff = k => S.colors[k] || (A && A[k]) || '';
@@ -1362,12 +1380,12 @@
     const top = `<button class="fm-rsall" data-act="crsall" style="color:var(--fg);margin:.2em 0 .6em">${IC.reset}<span>全部恢复默认</span></button>
       <div class="fm-card fm-bar1"><div class="fm-prw"><span class="fm-pl">跟随酒馆</span>${swH('cfollow', S.colorFollow)}</div></div>
       <div class="fm-lbr"><span>正文样式</span></div>
-      <div class="fm-card"><div class="fm-c" data-c="text"><span class="pv text" style="color:${esc(tv || 'inherit')}">正文</span>${colorCtl(tv)}<button class="fm-ib sm" data-act="crs">${IC.reset}</button><span class="fm-sp"></span></div></div>`;
+      <div class="fm-card"><div class="fm-c" data-c="text"><span class="pv text" style="${esc(gPv(tv))}">正文</span>${colorCtl(gParse(tv).c1)}<button class="fm-ib sm" data-act="crs">${IC.reset}</button><span class="fm-sp"></span></div></div>${gradBlock('text', tv)}`;
     const items = STYLE_ITEMS.map(([k, n]) => {
       const v = eff(k), x = S.cx[k], open = ciOpen.has(k);
-      const more = open ? `<div class="fm-more">${selRow(`data-c="${k}"`, x.family, true)}${prow(`data-cx="${k}"`, x, CXPARAMS)}
+      const more = open ? `<div class="fm-more">${gradBlock(k, v)}${selRow(`data-c="${k}"`, x.family, true)}${prow(`data-cx="${k}"`, x, CXPARAMS)}
         <div class="fm-card" style="margin-bottom:.3em"><div class="fm-prw"><span class="fm-pl">粗细增强</span>${swH('cbold', x.bold)}</div><div class="fm-prw"><span class="fm-pl">粗细减弱</span>${swH('cthin', x.thin)}</div></div>${fxBlock(k, S.fx[k])}</div>` : '';
-      return `<div class="fm-card"><div class="fm-ci" data-c="${k}"><div class="fm-c" data-act="cmore" style="cursor:pointer"><span class="pv ${k} ${S.fx[k].line ? 'nl' : ''}" style="color:${esc(v || 'inherit')}"><span style="${fxPv(k)}">${n}</span></span>${colorCtl(v)}
+      return `<div class="fm-card"><div class="fm-ci" data-c="${k}"><div class="fm-c" data-act="cmore" style="cursor:pointer"><span class="pv ${k} ${S.fx[k].line ? 'nl' : ''}" style="${esc(gPv(v))}"><span style="${fxPv(k)}">${n}</span></span>${colorCtl(gParse(v).c1)}
         <button class="fm-ib sm" data-act="crs">${IC.reset}</button><button class="fm-ib sm" data-act="cmore">${open ? IC.chevU : IC.chevD}</button></div>${more}</div></div>`;
     }).join('');
     return ovBanner() + top + `<div class="fm-lbr"><span>文字样式</span></div>` + items;
@@ -1469,7 +1487,7 @@
     }
     return h || nf;
   }
-  const toolsHTML = () => `<button class="fm-mini" data-act="exopen">导出</button><button class="fm-mini" data-act="selmode">${selMode ? '完成' : '整理'}</button><button class="fm-mini" data-act="catnew">新建分类</button>${selMode ? `<span class="sp"></span><span class="fm-sub" style="margin:0">已选 ${selIds.size}</span><button class="fm-mini" data-act="mvopen">移入分类</button>` : ''}`;
+  const toolsHTML = () => `<button class="fm-mini" data-act="exopen">导出</button><button class="fm-mini" data-act="selmode">${selMode ? '完成' : '整理'}</button><button class="fm-mini" data-act="catnew">新建分类</button>${selMode ? `<span class="sp"></span><span class="fm-sub" style="margin:0">已选 ${selIds.size}</span><button class="fm-mini" data-act="mvopen">移入分类</button><button class="fm-mini" data-act="seldel" style="color:var(--dng)">删除</button>` : ''}`;
   const refreshLib = () => { const l = $('#fm-llist'); if (l) l.innerHTML = libList(); const t = $('#fm-tools'); if (t) t.innerHTML = toolsHTML(); };
 
   /* ----- 字体配方：保存 / 改名 / 删除 / 使用，并可绑定到酒馆主题 ----- */
@@ -2081,7 +2099,7 @@
     else if (a === 'pkreset') { tgSet(pick, ''); apply(); if (pick.t === 'u') theme(); save(); render(); toast('已恢复默认'); }
     else if (a === 'choose') {
       const isU = pick.t === 'u', pk = pick, val = t.dataset.val;
-      const go = () => { tgSet(pk, val); pick = null; apply(); if (isU) theme(); save(); render(); body.scrollTop = pickRet; };
+      const go = () => { tgSet(pk, val); apply(); if (isU) theme(); save(); render(); };
       if (pk.t === 'b' && S.bind[pk.k] && S.bind[pk.k] !== 'font:' + val) ask('更换绑定', '是否确认更换绑定？', '确认', false, go); else go();
     }
     else if (a === 'pvt') { const k = t.dataset.key; pvOpen.has(k) ? pvOpen.delete(k) : pvOpen.add(k); $('#fm-flist').innerHTML = fontListHTML(); }
@@ -2129,6 +2147,7 @@
 
     /* 排版 / 颜色 */
     else if (a === 'rs') { const r = t.closest('.fm-p'); objOf(r)[r.dataset.p] = null; r.querySelector('input').value = ''; apply(); save(); }
+    else if (a === 'cgset') { const k = t.dataset.k, dir = t.dataset.v, g = gParse(S.colors[k]); S.colors[k] = dir ? gBuild(dir, g.c1 || '#ff7eb3', g.c2 || '#7afcff') : g.c1; apply(); save(); render(); }
     else if (a === 'crs') { const r = t.closest('[data-c]'), k = r.dataset.c; S.colors[k] = ''; if (r.classList.contains('fm-ci') || r.closest('.fm-ci')) { S.cx[k] = newCx(); S.fx[k] = newFx(); } apply(); save(); render(); }
     else if (a === 'cmore') { if (ev.target.closest && ev.target.closest('.fm-cc')) return; const k = t.closest('.fm-ci').dataset.c; ciOpen.has(k) ? ciOpen.delete(k) : ciOpen.add(k); render(); }
 
@@ -2295,6 +2314,11 @@
     else if (a === 'exgo') exportFonts().catch(() => toast('导出失败'));
     else if (a === 'selmode') { selMode = !selMode; selIds.clear(); refreshLib(); }
     else if (a === 'mvopen') askMove();
+    else if (a === 'seldel') {
+      if (!selIds.size) { toast('请先选择字体'); return; }
+      const dl = S.fonts.filter(f => selIds.has(f.id));
+      ask('删除字体', `确定删除选中的 ${dl.length} 个字体吗？\n删除后无法恢复。`, '删除', true, () => { dl.forEach(removeFont); selIds.clear(); apply(); save(); render(); toast(`已删除 ${dl.length} 个字体`); });
+    }
     else if (a === 'mvto') moveSel(t.dataset.id);
     else if (a === 'mvnew') {
       const v = (($('#fm-newcat') || {}).value || '').trim() || '新分类';
@@ -2352,17 +2376,18 @@
     }
     const cc = el.closest('.fm-cc');
     if (cc) {
-      const cr = cc.closest('[data-fxk],[data-c],[data-fc],[data-ballc],[data-ballb],[data-balld],[data-balldo],[data-balldb],[data-ballic]'); if (!cr) return;
+      const cr = cc.closest('[data-fxk],[data-gc2],[data-c],[data-fc],[data-ballc],[data-ballb],[data-balld],[data-balldo],[data-balldb],[data-ballic]'); if (!cr) return;
       const dot = cc.querySelector('.fm-dot'), sw = cc.querySelector('input[type=color]'), hx = cc.querySelector('input.hx'); let v;
       if (el === sw) { v = sw.value; hx.value = v; }
       else {
         v = hx.value.trim();
-        if (v && !((cr.dataset.c || cr.dataset.fxk) ? P.CSS.supports('color', v) : parseC(v))) return;
+        if (v && !((cr.dataset.c || cr.dataset.fxk || cr.dataset.gc2) ? P.CSS.supports('color', v) : parseC(v))) return;
         if (isHex6(v)) sw.value = v;
       }
       dot.classList.toggle('unset', !v); dot.style.background = v || '';
       if (cr.dataset.fxk) { S.fx[cr.dataset.fx][FXC[cr.dataset.fxk]] = v; applySoon(); }
-      else if (cr.dataset.c) { S.colors[cr.dataset.c] = v; const pv = cr.querySelector('.pv'); if (pv) pv.style.color = v || 'inherit'; applySoon(); }
+      else if (cr.dataset.gc2) { const k2 = cr.dataset.gc2, g2 = gParse(S.colors[k2]); if (g2.dir) S.colors[k2] = gBuild(g2.dir, g2.c1, v || '#ffffff'); const pv2 = SR.querySelector(`[data-c="${k2}"] .pv`); if (pv2) pv2.setAttribute('style', gPv(S.colors[k2])); applySoon(); }
+      else if (cr.dataset.c) { const k1 = cr.dataset.c, g1 = gParse(S.colors[k1]); S.colors[k1] = (g1.dir && v) ? gBuild(g1.dir, v, g1.c2) : v; const pv = cr.querySelector('.pv'); if (pv) pv.setAttribute('style', gPv(S.colors[k1])); applySoon(); }
       else if (cr.dataset.ballb) { S.ui.ballBorderColor = v; theme(); }
       else if (cr.dataset.balldb) { S.ui.ballDotBorderColor = v; theme(); }
       else if (cr.dataset.balld) { S.ui.ballDot = v; theme(); }
@@ -2682,7 +2707,7 @@
     const box = doc.createElement('div');
     box.id = 'fm-ext-settings';
     box.className = 'extension_container';
-    box.innerHTML = '<div class="inline-drawer"><div class="inline-drawer-toggle inline-drawer-header"><span style="display:flex;align-items:center;gap:32px;background:none!important;background-color:transparent!important;border:0!important;outline:0!important;box-shadow:none!important;text-shadow:none!important;border-radius:0!important;padding:0!important;margin:0!important;color:inherit!important;-webkit-text-fill-color:currentColor!important;"><b style="background:none!important;background-color:transparent!important;border:0!important;outline:0!important;box-shadow:none!important;text-shadow:none!important;border-radius:0!important;padding:0!important;margin:0!important;color:inherit!important;-webkit-text-fill-color:currentColor!important;">' + esc(NAME) + '</b><span id="fm-ext-new" style="display:none;flex:none;white-space:nowrap;font-size:.8em;font-weight:700;line-height:1;opacity:.7!important;background:none!important;background-color:transparent!important;outline:0!important;box-shadow:none!important;text-shadow:none!important;margin:0!important;color:inherit!important;color:color-mix(in srgb,currentColor 65%,transparent)!important;-webkit-text-fill-color:currentColor!important;border:1px solid currentColor!important;border-radius:999px!important;padding:2px 8px!important;">New！</span></span><div class="inline-drawer-icon fa-solid fa-circle-chevron-down down"></div></div>'
+    box.innerHTML = '<div class="inline-drawer"><div class="inline-drawer-toggle inline-drawer-header"><span style="display:flex;align-items:center;gap:14px;background:none!important;background-color:transparent!important;border:0!important;outline:0!important;box-shadow:none!important;text-shadow:none!important;border-radius:0!important;padding:0!important;margin:0!important;color:inherit!important;-webkit-text-fill-color:currentColor!important;"><b style="background:none!important;background-color:transparent!important;border:0!important;outline:0!important;box-shadow:none!important;text-shadow:none!important;border-radius:0!important;padding:0!important;margin:0!important;color:inherit!important;-webkit-text-fill-color:currentColor!important;">' + esc(NAME) + '</b><span id="fm-ext-new" style="display:none;flex:none;white-space:nowrap;font-size:.8em;font-weight:700;line-height:1;opacity:.7!important;background:none!important;background-color:transparent!important;outline:0!important;box-shadow:none!important;text-shadow:none!important;margin:0!important;color:inherit!important;color:color-mix(in srgb,currentColor 65%,transparent)!important;-webkit-text-fill-color:currentColor!important;border:1px solid currentColor!important;border-radius:999px!important;padding:2px 8px!important;">New</span></span><div class="inline-drawer-icon fa-solid fa-circle-chevron-down down"></div></div>'
       + '<div class="inline-drawer-content"><div style="display:flex;flex-direction:column;gap:8px;padding:2px 0 12px">'
       + '<div style="display:flex;gap:8px">'
       + '<div id="fm-ext-sw" class="menu_button" style="margin:0;flex:1 1 0;justify-content:center;text-align:center"></div>'
