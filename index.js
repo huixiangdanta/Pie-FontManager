@@ -1098,7 +1098,15 @@
     } catch (x) {}
     inSoon();
   }
-  const ifrT = P.setInterval(() => { try { if (doc.hidden) return; if (Date.now() - lastRun < 4000) return; inSoon(); } catch (x) {} }, 5000);
+  const ifrT = P.setInterval(() => {
+    try {
+      if (doc.hidden) return;
+      /* 自愈：扩展页入口 / 魔棒入口如果被别的插件或主题清掉了，自动补回来 */
+      try { if (typeof addExtEntry === 'function' && !doc.getElementById('fm-ext-settings')) addExtEntry(); } catch (x) {}
+      try { if (typeof addWand === 'function' && !doc.getElementById('fm-wand')) addWand(); } catch (x) {}
+      if (Date.now() - lastRun < 4000) return; inSoon();
+    } catch (x) {}
+  }, 5000);
 
   /* ========== 界面样式（无阴影 / 无模糊） ========== */
   const ui = doc.createElement('style'); ui.id = 'fm-ui-style';
