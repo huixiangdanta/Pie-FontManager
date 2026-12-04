@@ -294,7 +294,7 @@
   if (!S.bfams) S.bfams = {}; if (!S.bdel) S.bdel = [];
   BI.forEach(e => { const f = S.bfams[e.key]; if (Array.isArray(f)) e.fams = f.slice(); });
 
-    const save = () => { try { BI.forEach(e => { if (e.fams && e.fams.length) S.bfams[e.key] = e.fams.slice(); }); } catch (e) {} try { P.localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} };
+    const save = () => { try { BI.forEach(e => { if (e.fams && e.fams.length) S.bfams[e.key] = e.fams.slice(); }); } catch (e) {} try { const j = JSON.stringify(S); if (P.localStorage.getItem(KEY) !== j) P.localStorage.setItem(KEY, j); } catch (e) {} };
   let saveT = 0;
   const saveSoon = () => { if (saveT) return; saveT = later(() => { saveT = 0; save(); }, 300); };
 
@@ -361,7 +361,8 @@
 
   /* ========== 字体挂载 ========== */
   const faces = new Map(), errs = new Map(), mem = new Map();
-  const UPDATE_UI = () => { try { refreshAfterFont(); } catch (e) {} };
+  let updT = 0;
+  const UPDATE_UI = () => { if (updT) return; updT = later(() => { updT = 0; try { refreshAfterFont(); } catch (e) {} }, 120); };
 
   const readBuf = f => f.arrayBuffer ? f.arrayBuffer() : new Promise((res, rej) => {
     const r = new P.FileReader(); r.onload = () => res(r.result); r.onerror = () => rej(r.error); r.readAsArrayBuffer(f);
@@ -655,7 +656,7 @@
   const boostDecls = (g, thinC) => {
     const w = g.weight;
     if (g.bold) return [`-webkit-text-stroke:${(0.025 + (w > 450 ? (w - 400) / 500 * 0.05 : 0)).toFixed(3)}em currentColor`];
-    if (g.thin) return [`-webkit-text-stroke:${(0.02 + (w != null && w < 400 ? (400 - w) / 300 * 0.03 : 0)).toFixed(3)}em ${thinC}`];
+    if (g.thin) return [`-webkit-text-stroke:${(0.02 + (w != null && w < 400 ? (400 - w) / 300 * 0.03 : 0)).toFixed(3)}em ${typeof thinC === 'function' ? thinC() : thinC}`];
     return [];
   };
 
@@ -757,7 +758,7 @@
     const GF = '*';
     const PT = 'p,span,em,i,u,b,strong,a,q,small,mark,font,del,s,li,td,th,label,blockquote';
     const IT = 'span,em,i,u,b,strong,a,q,small,mark,font,del,s,code';
-    const thinC = (followVars() || { bg: '#ffffff' }).bg;
+    let thinV = null; const thinC = () => (thinV === null ? (thinV = (followVars() || { bg: '#ffffff' }).bg) : thinV);
     const sel = (b, d, x) => d ? `${b}${x},${b} :where(${d})${x}` : `${b}${x}`;
     const pse = (b, x, decl, list) => (list || PSE).map(p => `${b}${x}${p},${b} :where(*)${x}${p}`).join(',') + `{${decl}}\n`;
     const wrap = arr => arr.map(x => x + '!important').join(';');
@@ -778,21 +779,23 @@
         const blk = [];
         if (fam) blk.push(`font-family:${fam}!important`);
         if (act) blk.push(wrap(rs));
+        if (wd.length) blk.push(wrap(wd));   /* 同一个选择器，合并成一条规则（顺序不变，后面的声明照旧覆盖前面的） */
         if (blk.length) css += `${sel(base, o.famDesc, xb)}{${blk.join(';')}}\n`;
       } else {
-        if (fam) css += `${sel(base, '*', xb)}{font-family:${fam}!important}\n`;
+        /* 美化里让字体变细 / 变粗 / 发光的写法（描边、阴影、可变字重）一并清掉，再套用管理器自己的粗细设置；字体和清除写在同一条规则里 */
+        const st = [];
+        if (fam) st.push(`font-family:${fam}!important`);
+        if (act) st.push(wrap(rs));
+        if (st.length) css += `${sel(base, '*', xb)}{${st.join(';')}}\n`;
         if (a.length) css += `${sel(base, LS, xb)}{${wrap(a)}}\n`;
       }
-      /* 美化里让字体变细 / 变粗 / 发光的写法（描边、阴影、可变字重）一并清掉，再套用管理器自己的粗细设置 */
-      if (act && !o.famDesc) css += `${sel(base, '*', xb)}{${wrap(rs)}}\n`;
       /* filter / transform 只在聊天范围内清掉（全局范围会误伤美化顶栏按钮等靠 transform 定位的元素） */
       if (act && !o.famDesc) {
         css += `${base} :where(${PT})${xb}${o.textBase ? `,${base}${xb}` : ''}{filter:none!important;-webkit-filter:none!important}\n`;
         css += `${base} :where(${IT})${xb}{transform:none!important}\n`;
         if (o.textBase) css += `${R} #chat .mes${xb},${R} #chat .mes_block${xb}{filter:none!important;-webkit-filter:none!important}\n`;
       }
-      if (wr.length) css += `${sel(base, LW, xb)}{${wrap(wr)}}\n`;
-      if (wd.length) css += `${sel(base, o.famDesc ? o.famDesc : LW, xb)}{${wrap(wd)}}\n`;
+      { const lw = o.famDesc ? wr : wr.concat(wd); if (lw.length) css += `${sel(base, LW, xb)}{${wrap(lw)}}\n`; }
       const pd = [];
       if (fam) pd.push(`font-family:${fam}`);
       if (g.size != null && !o.famDesc) pd.push(`font-size:${g.size}px`);
@@ -1085,11 +1088,11 @@
         try {
           const add = []; let any = false;
           for (const m of ms) {
-            if (mine(m.target)) continue;
             if (!m.addedNodes.length) continue;   /* 纯删除不需要处理 */
+            if (mine(m.target)) continue;
             any = true;
             for (const n of m.addedNodes) if (n.nodeType === 1) add.push(n);
-            try { const mt = m.target.closest && m.target.closest('.mes_text'); if (mt) lgDirty.add(mt); } catch (x) {}
+            if (LGACT.size) { try { const mt = m.target.closest && m.target.closest('.mes_text'); if (mt) lgDirty.add(mt); } catch (x) {} }
           }
           if (any) inSoon(add);
         } catch (x) { inSoon(); }
@@ -3060,7 +3063,7 @@
 
   const cleanup = () => {
     dead = true;
-    clearTimeout(applyT); clearTimeout(saveT); clearTimeout(toastT); clearTimeout(warmT); clearTimeout(wandT); clearTimeout(extT); clearInterval(themeT); clearInterval(ifrT); clearTimeout(inT); clearTimeout(ballTapT); try { mo && mo.disconnect(); } catch (x) {}
+    clearTimeout(applyT); clearTimeout(updT); clearTimeout(saveT); clearTimeout(toastT); clearTimeout(warmT); clearTimeout(wandT); clearTimeout(extT); clearInterval(themeT); clearInterval(ifrT); clearTimeout(inT); clearTimeout(ballTapT); try { mo && mo.disconnect(); } catch (x) {}
     P.removeEventListener('resize', onResize);
     doc.removeEventListener('pointerdown', onOutDown, true); doc.removeEventListener('pointerup', onOutUp, true); doc.removeEventListener('pointercancel', onOutCancel, true);
     doc.removeEventListener('pointerup', onTap2, true);
