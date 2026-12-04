@@ -16,6 +16,8 @@
   const gParse = v => { const m = GRE.exec(String(v || '').trim()); return m ? { dir: m[1] === '180' ? 'v' : 'h', c1: m[2], c2: m[3] } : { dir: '', c1: v || '', c2: '' }; };
   const gBuild = (dir, c1, c2) => `linear-gradient(${dir === 'v' ? 180 : 90}deg,${c1},${c2})`;
   const gDecls = g => ['color:transparent', `background-image:${gBuild(g.dir, g.c1, g.c2)}`, '-webkit-background-clip:text', 'background-clip:text', '-webkit-box-decoration-break:clone', 'box-decoration-break:clone'];
+  const GD1 = '#000000', GD2 = '#d3d3d3';
+  const gPvO = v => { const g = gParse(v); return `color:${g.dir ? g.c1 : (v || 'inherit')}`; };
   const gPv = v => { const g = gParse(v); return g.dir ? `color:transparent;background-image:${gBuild(g.dir, g.c1, g.c2)};-webkit-background-clip:text;background-clip:text` : `color:${v || 'inherit'}`; };
 
   /* ========== SVG 图标 ========== */
@@ -34,6 +36,7 @@
     search: I('<circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.2-4.2"/>'),
     trash: I('<path d="M4 7h16M10 11v6M14 11v6M6 7l1 12.5A1.5 1.5 0 0 0 8.5 21h7a1.5 1.5 0 0 0 1.5-1.5L18 7M9 7V4.5h6V7"/>'),
     reset: I('<path d="M4 12a8 8 0 1 0 2.6-5.9M4 4v4.5h4.5"/>'),
+    rcol: I('<path d="M4 12a8 8 0 1 0 2.6-5.9M4 4v4.5h4.5"/><circle cx="12" cy="12" r="2.6" fill="currentColor" stroke="none"/>'),
     upload: I('<path d="M12 16V4M7 9l5-5 5 5M4.5 15v3.5A1.5 1.5 0 0 0 6 20h12a1.5 1.5 0 0 0 1.5-1.5V15"/>'),
     ext: I('<path d="M7 17L17 7M8.5 7H17v8.5"/>'),
     type: I('<path d="M4 7V5h16v2M12 5v14M9 19h6"/>'),
@@ -552,9 +555,9 @@
   const NUMFACE = '@font-face{font-family:"FM-num";src:local("Helvetica Neue"),local("HelveticaNeue"),local("Roboto"),local("Arial"),local("Noto Sans"),local("Segoe UI");unicode-range:U+0030-0039}';
   const famN = g => resolveFamily(g.family);
   const FXC = { line: 'lineColor', mark: 'markColor', mark2: 'markColor2' };
-  const fxDecls = (k, f) => {
+  const fxDecls = (k, f, top) => {
     const d = [], layers = [];
-    const th = f.lth || 1, off = f.loff == null ? 3 : f.loff, col = f.lineColor || 'currentColor';
+    const th = f.lth || 1, off = f.loff == null ? 3 : f.loff, col = f.lineColor || (top ? top.c1 : 'currentColor');
     const pos = f.lpos || (k === 'del' ? 'through' : 'under');
     const dec = pos === 'over' ? 'overline' : pos === 'through' ? 'line-through' : 'underline';
     const over = pos === 'over';
@@ -586,11 +589,12 @@
       if (f.round === 'sq') d.push('border-radius:0');
       else if (f.round === 'rd') d.push(`border-radius:${f.rad == null ? 6 : f.rad}px`, 'padding-left:.25em', 'padding-right:.25em');
     }
-    const all = layers.concat(mk ? [mk] : []);
+    const all = (top ? [{ img: top.img, pos: '0 0', size: '100% 100%', rep: 'no-repeat', clip: 'text' }] : []).concat(layers, mk ? [mk] : []);
     if (all.length) {
       if (mk || f.mark === 'none') d.push(`background:${all.map(l => `${l.img} ${l.pos} / ${l.size} ${l.rep}`).join(',')}`);
       else d.push(`background-image:${all.map(l => l.img).join(',')}`, `background-position:${all.map(l => l.pos).join(',')}`, `background-size:${all.map(l => l.size).join(',')}`, `background-repeat:${all.map(l => l.rep).join(',')}`);
       d.push('-webkit-box-decoration-break:clone', 'box-decoration-break:clone');
+      if (top) { const cl = all.map(l => l.clip || 'border-box').join(','); d.push(`-webkit-background-clip:${cl}`, `background-clip:${cl}`); }
     } else if (f.mark === 'none') d.push('background:none');
     return d;
   };
@@ -706,9 +710,10 @@
       if (x.size != null) d.push(`font-size:${x.size}px`);
       if (x.weight != null) d.push(...weightDecls(x.weight));
       d.push(...boostDecls(x, thinC));
-      const fd = fxDecls(k, EF.fx[k]); d.push(...fd);
-      if (gc.dir && !fd.some(x => /^background/.test(x))) {
-        d.push(...gDecls(gc));
+      const gt = gc.dir ? { img: gBuild(gc.dir, gc.c1, gc.c2), c1: gc.c1 } : null;
+      d.push(...fxDecls(k, EF.fx[k], gt));
+      if (gt) {
+        d.push('color:transparent');
         if (!EF.fx[k].lineColor) { d.push(`text-decoration-color:${gc.c1}`); if (/box/.test(EF.fx[k].line || '')) d.push(`border-color:${gc.c1}`); }
       }
       if (!d.length) continue;
@@ -1114,6 +1119,7 @@
   .fm-dim{opacity:.4;pointer-events:none}
   .fm-ck{width:1.4em;height:1.4em;border-radius:50%;border:1.5px solid var(--act);display:flex;align-items:center;justify-content:center;flex-shrink:0;color:var(--on)}
   .fm-ck.on{background:var(--acc);border-color:var(--acc)}
+  .fm-rsn{display:flex;align-items:center;gap:.5em;padding:.1em 0 .9em;cursor:pointer;color:var(--sub);font-size:.9em}
   .fm-ck svg{width:.9em!important;height:.9em!important}
   .fm-tools{display:flex;align-items:center;gap:.4em;flex-wrap:wrap;margin-bottom:.6em}
   .fm-tools .sp{flex:1}
@@ -1303,6 +1309,12 @@
     mask.innerHTML = `<div class="fm-dlg"><div class="t">${esc(title)}</div><div class="m">${esc(msg)}</div><div class="b"><button data-act="cno">取消</button><button class="${danger ? 'dng' : 'ok'}" data-act="cok">${esc(ok)}</button></div></div>`;
     mask.hidden = false;
   }
+  let rsNo = false;
+  function askRs(nm, fn) {
+    rsNo = false;
+    ask('重置样式', `确定重置「${nm}」的所有样式吗？`, '重置', false, () => { if (rsNo) { S.ui.noRsAsk = true; save(); } fn(); });
+    const m = mask.querySelector('.m'); if (m) m.insertAdjacentHTML('afterend', '<div class="fm-rsn" data-act="rsnk"><span class="fm-ck"></span><span>不再提醒</span></div>');
+  }
   const closeAsk = () => { mask.hidden = true; mask.innerHTML = ''; cfm = null; try { dropPack(); } catch (x) {} };
 
   /* ========== 渲染 ========== */
@@ -1349,7 +1361,14 @@
       + eye + (g.sys ? `<div class="fm-dim">${selH}</div>` : selH) + params + bw + sw2;
   }
 
-  const fxPv = k => esc(fxDecls(k, S.fx[k]).join(';'));
+  const fxPvRaw = (k, v) => { const g = gParse(v), t = g.dir ? { img: gBuild(g.dir, g.c1, g.c2), c1: g.c1 } : null; const d = fxDecls(k, S.fx[k], t); if (t) { d.push('color:transparent'); if (!S.fx[k].lineColor) d.push(`text-decoration-color:${g.c1}`); } return d.join(';'); };
+  const fxPv = (k, v) => esc(fxPvRaw(k, v));
+  function updPvColor(k) {
+    const pv = SR.querySelector(`[data-c="${k}"] .pv`); if (!pv) return;
+    const A = S.colorFollow ? autoColors() : null, val = S.colors[k] || (A && A[k]) || '';
+    if (k === 'text') { pv.setAttribute('style', gPv(val)); return; }
+    pv.setAttribute('style', gPvO(val)); const sp = pv.firstElementChild; if (sp) sp.setAttribute('style', fxPvRaw(k, val));
+  }
   const FXL = [['', '默认'], ['none', '无'], ['solid', '单实线'], ['double', '双实线'], ['wavy', '波浪线'], ['dashed', '虚单线'], ['ddash', '虚双线'], ['dotted', '单点线'], ['ddot', '双点线'], ['dotmark', '着重点'], ['box', '实线框'], ['dbox', '虚线框']];
   const FXP = [['', '自动'], ['under', '下划线'], ['over', '上划线'], ['through', '删除线']];
   const FXM = [['', '默认'], ['none', '无'], ['full', '全涂'], ['half', '下半涂'], ['third', '下三分之一'], ['upper', '上半涂']];
@@ -1371,8 +1390,11 @@
         + fxT('边角') + chips(FXR, 'round', f.round) + (f.round === 'rd' ? fxNum(k, 'rad', '圆角大小', '6px', f.rad) : '')) + `</div>`;
     return c1 + c2;
   };
+  const phCtl = (v, d) => colorCtl(v, d, d).replace('class="hx"', 'class="hx" data-phg="1"');
+  const mainCtl = v => { const g = gParse(v); return g.dir ? phCtl(g.c1 === GD1 ? '' : g.c1, GD1) : colorCtl(v); };
+  const rcBtn = `<button class="fm-ib sm" data-act="ccrs" title="重置颜色">${IC.rcol}</button>`;
   const GCH = [['', '纯色'], ['h', '横向渐变'], ['v', '竖向渐变']];
-  const gradBlock = (k, v) => { const g = gParse(v); return `<div class="fm-card" style="margin-top:.5em"><div class="fm-prw"><span class="fm-pl">颜色样式</span></div><div class="fm-lgs" style="padding:.2em 0 .6em">${GCH.map(([d, n]) => `<span class="fm-lg ${g.dir === d ? 'on' : ''}" data-act="cgset" data-k="${k}" data-v="${d}">${n}</span>`).join('')}</div>${g.dir ? `<div class="fm-prw" data-gc2="${k}"><span class="fm-pl">渐变终点色</span>${colorCtl(g.c2, '终点色', '#7afcff')}</div><div class="fm-sub">上方的颜色为渐变起点色</div>` : ''}</div>`; };
+  const gradBlock = (k, v) => { const g = gParse(v); return `<div class="fm-card" style="margin-top:.5em"><div class="fm-prw"><span class="fm-pl">颜色样式</span></div><div class="fm-lgs" style="padding:.2em 0 .6em">${GCH.map(([d, n]) => `<span class="fm-lg ${g.dir === d ? 'on' : ''}" data-act="cgset" data-k="${k}" data-v="${d}">${n}</span>`).join('')}</div>${g.dir ? `<div class="fm-prw" data-gc2="${k}"><span class="fm-pl">渐变终点色</span>${phCtl(g.c2 === GD2 ? '' : g.c2, GD2)}</div>` : ''}</div>`; };
   function tabColor() {
     const A = S.colorFollow ? autoColors() : null;
     const eff = k => S.colors[k] || (A && A[k]) || '';
@@ -1380,13 +1402,13 @@
     const top = `<button class="fm-rsall" data-act="crsall" style="color:var(--fg);margin:.2em 0 .6em">${IC.reset}<span>全部恢复默认</span></button>
       <div class="fm-card fm-bar1"><div class="fm-prw"><span class="fm-pl">跟随酒馆</span>${swH('cfollow', S.colorFollow)}</div></div>
       <div class="fm-lbr"><span>正文样式</span></div>
-      <div class="fm-card"><div class="fm-c" data-c="text"><span class="pv text" style="${esc(gPv(tv))}">正文</span>${colorCtl(gParse(tv).c1)}<button class="fm-ib sm" data-act="crs">${IC.reset}</button><span class="fm-sp"></span></div></div>${gradBlock('text', tv)}`;
+      <div class="fm-card"><div class="fm-ci" data-c="text"><div class="fm-c" data-act="cmore" style="cursor:pointer"><span class="pv text" style="${esc(gPv(tv))}">正文</span>${mainCtl(tv)}${rcBtn}<button class="fm-ib sm" data-act="crs" title="重置全部样式">${IC.reset}</button><button class="fm-ib sm" data-act="cmore">${ciOpen.has('text') ? IC.chevU : IC.chevD}</button></div>${ciOpen.has('text') ? `<div class="fm-more">${gradBlock('text', tv)}</div>` : ''}</div></div>`;
     const items = STYLE_ITEMS.map(([k, n]) => {
       const v = eff(k), x = S.cx[k], open = ciOpen.has(k);
       const more = open ? `<div class="fm-more">${gradBlock(k, v)}${selRow(`data-c="${k}"`, x.family, true)}${prow(`data-cx="${k}"`, x, CXPARAMS)}
         <div class="fm-card" style="margin-bottom:.3em"><div class="fm-prw"><span class="fm-pl">粗细增强</span>${swH('cbold', x.bold)}</div><div class="fm-prw"><span class="fm-pl">粗细减弱</span>${swH('cthin', x.thin)}</div></div>${fxBlock(k, S.fx[k])}</div>` : '';
-      return `<div class="fm-card"><div class="fm-ci" data-c="${k}"><div class="fm-c" data-act="cmore" style="cursor:pointer"><span class="pv ${k} ${S.fx[k].line ? 'nl' : ''}" style="${esc(gPv(v))}"><span style="${fxPv(k)}">${n}</span></span>${colorCtl(gParse(v).c1)}
-        <button class="fm-ib sm" data-act="crs">${IC.reset}</button><button class="fm-ib sm" data-act="cmore">${open ? IC.chevU : IC.chevD}</button></div>${more}</div></div>`;
+      return `<div class="fm-card"><div class="fm-ci" data-c="${k}"><div class="fm-c" data-act="cmore" style="cursor:pointer"><span class="pv ${k} ${S.fx[k].line ? 'nl' : ''}" style="${esc(gPvO(v))}"><span style="${fxPv(k, v)}">${n}</span></span>${mainCtl(v)}
+        ${rcBtn}<button class="fm-ib sm" data-act="crs" title="重置全部样式">${IC.reset}</button><button class="fm-ib sm" data-act="cmore">${open ? IC.chevU : IC.chevD}</button></div>${more}</div></div>`;
     }).join('');
     return ovBanner() + top + `<div class="fm-lbr"><span>文字样式</span></div>` + items;
   }
@@ -1487,7 +1509,8 @@
     }
     return h || nf;
   }
-  const toolsHTML = () => `<button class="fm-mini" data-act="exopen">导出</button><button class="fm-mini" data-act="selmode">${selMode ? '完成' : '整理'}</button><button class="fm-mini" data-act="catnew">新建分类</button>${selMode ? `<span class="sp"></span><span class="fm-sub" style="margin:0">已选 ${selIds.size}</span><button class="fm-mini" data-act="mvopen">移入分类</button><button class="fm-mini" data-act="seldel" style="color:var(--dng)">删除</button>` : ''}`;
+  const visFonts = () => { const kw = lq.trim().toLowerCase(); return S.fonts.filter(f => !kw || f.name.toLowerCase().includes(kw)); };
+  const toolsHTML = () => `<button class="fm-mini" data-act="exopen">导出</button><button class="fm-mini" data-act="selmode">${selMode ? '完成' : '整理'}</button><button class="fm-mini" data-act="catnew">新建分类</button>${selMode ? `<span class="sp"></span><span class="fm-sub" style="margin:0">已选 ${selIds.size}</span><button class="fm-mini" data-act="selall">${(() => { const v = visFonts(); return v.length && v.every(f => selIds.has(f.id)) ? '全不选' : '全选'; })()}</button><button class="fm-mini" data-act="mvopen">移入分类</button><button class="fm-mini" data-act="seldel" style="color:var(--dng)">删除</button>` : ''}`;
   const refreshLib = () => { const l = $('#fm-llist'); if (l) l.innerHTML = libList(); const t = $('#fm-tools'); if (t) t.innerHTML = toolsHTML(); };
 
   /* ----- 字体配方：保存 / 改名 / 删除 / 使用，并可绑定到酒馆主题 ----- */
@@ -2147,8 +2170,14 @@
 
     /* 排版 / 颜色 */
     else if (a === 'rs') { const r = t.closest('.fm-p'); objOf(r)[r.dataset.p] = null; r.querySelector('input').value = ''; apply(); save(); }
-    else if (a === 'cgset') { const k = t.dataset.k, dir = t.dataset.v, g = gParse(S.colors[k]); S.colors[k] = dir ? gBuild(dir, g.c1 || '#ff7eb3', g.c2 || '#7afcff') : g.c1; apply(); save(); render(); }
-    else if (a === 'crs') { const r = t.closest('[data-c]'), k = r.dataset.c; S.colors[k] = ''; if (r.classList.contains('fm-ci') || r.closest('.fm-ci')) { S.cx[k] = newCx(); S.fx[k] = newFx(); } apply(); save(); render(); }
+    else if (a === 'cgset') { const k = t.dataset.k, dir = t.dataset.v, g = gParse(S.colors[k]); S.colors[k] = dir ? gBuild(dir, g.dir ? g.c1 : GD1, g.dir ? g.c2 : GD2) : (g.dir ? (g.c1 === GD1 ? '' : g.c1) : g.c1); apply(); save(); render(); }
+    else if (a === 'ccrs') { const k = t.closest('[data-c]').dataset.c; S.colors[k] = ''; apply(); save(); render(); }
+    else if (a === 'crs') {
+      const r = t.closest('[data-c]'), k = r.dataset.c;
+      const run = () => { S.colors[k] = ''; if (r.classList.contains('fm-ci') || r.closest('.fm-ci')) { S.cx[k] = newCx(); if (S.fx[k]) S.fx[k] = newFx(); } apply(); save(); render(); };
+      if (S.ui.noRsAsk) run(); else askRs(k === 'text' ? '正文' : ((CITEMS.find(c => c[0] === k) || [])[1] || ''), run);
+    }
+    else if (a === 'rsnk') { rsNo = !rsNo; const ck = t.querySelector('.fm-ck'); ck.classList.toggle('on', rsNo); ck.innerHTML = rsNo ? IC.check : ''; }
     else if (a === 'cmore') { if (ev.target.closest && ev.target.closest('.fm-cc')) return; const k = t.closest('.fm-ci').dataset.c; ciOpen.has(k) ? ciOpen.delete(k) : ciOpen.add(k); render(); }
 
     /* 顶栏 */
@@ -2314,6 +2343,7 @@
     else if (a === 'exgo') exportFonts().catch(() => toast('导出失败'));
     else if (a === 'selmode') { selMode = !selMode; selIds.clear(); refreshLib(); }
     else if (a === 'mvopen') askMove();
+    else if (a === 'selall') { const v = visFonts(), all = v.length && v.every(f => selIds.has(f.id)); v.forEach(f => all ? selIds.delete(f.id) : selIds.add(f.id)); refreshLib(); }
     else if (a === 'seldel') {
       if (!selIds.size) { toast('请先选择字体'); return; }
       const dl = S.fonts.filter(f => selIds.has(f.id));
@@ -2367,7 +2397,7 @@
 
   SR.addEventListener('input', ev => {
     const el = ev.target;
-    if (el.dataset && el.dataset.fxn) { const r = el.closest('[data-fx]'); if (r) { const v = el.value.trim() === '' ? null : parseFloat(el.value); S.fx[r.dataset.fx][el.dataset.fxn] = Number.isFinite(v) ? v : null; applySoon(); saveSoon(); } return; }
+    if (el.dataset && el.dataset.fxn) { const r = el.closest('[data-fx]'); if (r) { const v = el.value.trim() === '' ? null : parseFloat(el.value); S.fx[r.dataset.fx][el.dataset.fxn] = Number.isFinite(v) ? v : null; updPvColor(r.dataset.fx); applySoon(); saveSoon(); } return; }
     const row = el.closest('.fm-p');
     if (row && row.dataset.p && el.type === 'number') {
       const p = row.dataset.p, obj = objOf(row);
@@ -2385,9 +2415,9 @@
         if (isHex6(v)) sw.value = v;
       }
       dot.classList.toggle('unset', !v); dot.style.background = v || '';
-      if (cr.dataset.fxk) { S.fx[cr.dataset.fx][FXC[cr.dataset.fxk]] = v; applySoon(); }
-      else if (cr.dataset.gc2) { const k2 = cr.dataset.gc2, g2 = gParse(S.colors[k2]); if (g2.dir) S.colors[k2] = gBuild(g2.dir, g2.c1, v || '#ffffff'); const pv2 = SR.querySelector(`[data-c="${k2}"] .pv`); if (pv2) pv2.setAttribute('style', gPv(S.colors[k2])); applySoon(); }
-      else if (cr.dataset.c) { const k1 = cr.dataset.c, g1 = gParse(S.colors[k1]); S.colors[k1] = (g1.dir && v) ? gBuild(g1.dir, v, g1.c2) : v; const pv = cr.querySelector('.pv'); if (pv) pv.setAttribute('style', gPv(S.colors[k1])); applySoon(); }
+      if (cr.dataset.fxk) { S.fx[cr.dataset.fx][FXC[cr.dataset.fxk]] = v; updPvColor(cr.dataset.fx); applySoon(); }
+      else if (cr.dataset.gc2) { const k2 = cr.dataset.gc2, g2 = gParse(S.colors[k2]); if (!v) { dot.classList.remove('unset'); dot.style.background = GD2; } if (g2.dir) S.colors[k2] = gBuild(g2.dir, g2.c1, v || GD2); updPvColor(k2); applySoon(); }
+      else if (cr.dataset.c) { const k1 = cr.dataset.c, g1 = gParse(S.colors[k1]); if (g1.dir && !v) { dot.classList.remove('unset'); dot.style.background = GD1; } S.colors[k1] = g1.dir ? gBuild(g1.dir, v || GD1, g1.c2) : v; updPvColor(k1); applySoon(); }
       else if (cr.dataset.ballb) { S.ui.ballBorderColor = v; theme(); }
       else if (cr.dataset.balldb) { S.ui.ballDotBorderColor = v; theme(); }
       else if (cr.dataset.balld) { S.ui.ballDot = v; theme(); }
@@ -2416,6 +2446,8 @@
     else if (el.id === 'fm-imp-name') dr.name = el.value;
   });
 
+  SR.addEventListener('focusin', ev => { const el = ev.target; if (el.dataset && el.dataset.phg) { el.dataset.ph = el.placeholder; el.placeholder = ''; } });
+  SR.addEventListener('focusout', ev => { const el = ev.target; if (el.dataset && el.dataset.phg && el.dataset.ph != null) el.placeholder = el.dataset.ph; });
   SR.addEventListener('change', ev => {
     const el = ev.target;
     if (el.id === 'fm-src') { S.pv.src = el.value; save(); return; }
