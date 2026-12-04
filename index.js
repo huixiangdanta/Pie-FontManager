@@ -68,13 +68,13 @@
   const newFx = () => ({ line: '', lineColor: '', lpos: '', lth: null, loff: null, lround: '', lrad: null, mark: '', markColor: '', grad: '', markColor2: '', round: '', rad: null, mwrap: false });
   const newCx = () => ({ family: '', size: null, weight: null, bold: false, thin: false });
   const UD = { fs: 13, pw: 330, ph: 520, ballTr: 0, ballSize: 44, ballIconSize: 50, panelTr: 0 };
-  const DEFUI = () => ({ bg: 'gray', custom: '#f4f4f5', panel: null, btn: null, pw: null, ph: null, fs: null, fc: '', pf: '', ball: false, ballV: 2, v3: 1, ballHidden: false, ballColor: '', ballFollow: false, ballTr: null, ballSize: null, ballShape: 'circle', ballBorder: true, ballBorderColor: '', ballDot: '', ballDotOff: '', ballDotOn: false, ballDotBorder: true, ballDotBorderColor: '', ballIcon: 'star', ballIconSolid: false, panelTr: null, ballIconSize: null, ballIconColor: '', v5: 1, v6: 1, v7: 1, fold: { builtin: true, mine: false, libMine: false, libBuiltin: true, pv: false, pvSaved: false, theme: false, recipe: false, fontList: false, ballShape: true, ballColorSec: true, ballSizeSec: true, ballTrSec: true, ballBorderSec: true, ballDotSec: true, ballIconSec: true } });
+  const DEFUI = () => ({ bg: 'gray', custom: '#f4f4f5', panel: null, btn: null, pw: null, ph: null, fs: null, fc: '', pf: '', ball: false, ballV: 2, v3: 1, ballHidden: false, ballColor: '', ballFollow: false, ballTr: null, ballSize: null, ballShape: 'circle', ballBorder: true, ballBorderColor: '', ballDot: '', ballDotOff: '', ballDotOn: false, ballDotBorder: true, ballDotBorderColor: '', ballIcon: 'star', ballIconSolid: false, panelTr: null, ballIconSize: null, ballIconColor: '', v5: 1, v6: 1, v7: 1, fold: { builtin: true, mine: false, libMine: false, libBuiltin: true, lang: true, pv: false, pvSaved: false, theme: false, recipe: false, fontList: false, ballShape: true, ballColorSec: true, ballSizeSec: true, ballTrSec: true, ballBorderSec: true, ballDotSec: true, ballIconSec: true } });
   const DEF = () => ({
     enabled: true, tab: 'type', scope: 'global',
     g: Object.fromEntries(GROUPS.map(k => [k, newGroup()])),
     colors: Object.fromEntries(CKEYS.map(k => [k, ''])),
     cx: Object.fromEntries(CKEYS.map(k => [k, newCx()])),
-    fonts: [], bfams: {},
+    fonts: [], bfams: {}, bdel: [], lang: {},
     pv: { lang: 'zh', custom: '', saved: [], pAll: false, src: 'auto', tgt: 'en' },
     ui: DEFUI(), eye: false, colorFollow: false, cats: [], bind: {}, recipes: [], use: null, sbarSel: '', resetProps: '', lastTheme: undefined, fx: Object.fromEntries(STYLE_KEYS.map(k => [k, newFx()])),
   });
@@ -97,7 +97,6 @@
     [7, '朱雀仿宋'],
     [871, '寒蝉活仿宋'],
     [522, '致一宋体'],
-    [946, 'Un Batang'],
     [639, 'YShi-NewHei'],
     [2103, '朝华打字机'],
     [244, '秋水书体'],
@@ -117,7 +116,6 @@
     [318, '仙人掌明体'],
     [363, '寒蝉无机体'],
     [35, '澹雅明体'],
-    [81, '令东齐伋体'],
     [813, '有梦体'],
     [2198, '猫啃网扛重族（宋）'],
     [240, '香萃潮汐宋'],
@@ -237,6 +235,7 @@
         }
         s.use = (o.use && typeof o.use === 'object' && o.use.id) ? { id: String(o.use.id), theme: String(o.use.theme || '') } : null;
         s.sbarSel = typeof o.sbarSel === 'string' ? o.sbarSel : '';
+        s.bdel = Array.isArray(o.bdel) ? o.bdel.filter(k => PRE_MAP[k]) : []; s.lang = {}; if (o.lang && typeof o.lang === 'object') for (const k of ['en', 'ja', 'ko', 'ru', 'th', 'ar']) if (typeof o.lang[k] === 'string' && /^[pf]:/.test(o.lang[k])) s.lang[k] = o.lang[k];
         s.bfams = {}; if (o.bfams && typeof o.bfams === 'object') for (const k of Object.keys(o.bfams)) if (PRE_MAP[k] && Array.isArray(o.bfams[k])) s.bfams[k] = o.bfams[k].filter(x => typeof x === 'string' && x).slice(0, 8);
         s.resetProps = typeof o.resetProps === 'string' ? o.resetProps : '';
       }
@@ -285,7 +284,7 @@
     return s;
   }
   let S = loadState(readLS());
-  if (!S.bfams) S.bfams = {};
+  if (!S.bfams) S.bfams = {}; if (!S.bdel) S.bdel = []; if (!S.lang) S.lang = {};
   BI.forEach(e => { const f = S.bfams[e.key]; if (Array.isArray(f)) e.fams = f.slice(); });
 
     const save = () => { try { BI.forEach(e => { if (e.fams && e.fams.length) S.bfams[e.key] = e.fams.slice(); }); } catch (e) {} try { P.localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} };
@@ -331,7 +330,7 @@
     return '系统字体';
   }
 
-  const visiblePresets = () => PRE;
+  const visiblePresets = () => PRE.filter(p => !(S.bdel || []).includes(p[0]));
 
   /* ========== IndexedDB（存本地上传的字体数据） ========== */
   let dbp = null;
@@ -415,6 +414,7 @@
       try { l.remove(); } catch (x) {}
       if (!css) return drop('样式链接里没有找到 @font-face');
       const st = doc.createElement('style'); st.dataset.fmFont = e.id; st.textContent = css; doc.head.appendChild(st);
+      FACE.set(e.id, (FACE.get(e.id) || '') + '\n' + css); try { langSync(); } catch (x) {}
       try { const set = new Set(e.fams || []); famsFromText(css).forEach(n => set.add(n)); e.fams = [...set]; } catch (x) {}
       if (e.auto && e.fams && e.fams.length) { e.name = e.fams[0]; e.def = e.fams[0]; }
       save(); apply(); UPDATE_UI();
@@ -430,6 +430,7 @@
     /* 安全处理：导入的样式表里只保留 @font-face，其余规则（body、*、弹窗等）全部丢弃，避免影响其他插件 */
     const cleaned = texts.map(onlyFace).filter(Boolean);
     for (const t of cleaned) { const st = doc.createElement('style'); st.dataset.fmFont = e.id; st.textContent = t; doc.head.appendChild(st); }
+    FACE.set(e.id, (FACE.get(e.id) || '') + '\n' + cleaned.join('\n'));
     const set = new Set(e.fams || []); cleaned.forEach(t => famsFromText(t).forEach(n => set.add(n)));
     e.fams = [...set];
     if (e.auto && e.fams.length) { e.name = e.fams[0]; e.def = e.fams[0]; }
@@ -444,16 +445,17 @@
     try { loaded.delete(e.id); loading.delete(e.id); } catch (x) {}
     const f = faces.get(e.id); if (f) { try { doc.fonts.delete(f); } catch (x) {} faces.delete(e.id); }
     doc.querySelectorAll(`[data-fm-font="${e.id}"]`).forEach(n => n.remove());
-    errs.delete(e.id); mem.delete(e.id);
+    errs.delete(e.id); mem.delete(e.id); FACE.delete(e.id);
   }
   const mount = e => e.kind === 'file' ? mountFile(e) : e.kind === 'url' ? mountUrl(e) : mountCss(e);
 
   /* ===== 按需加载：CSS / 网页类字体只在「正在使用」或「展开查看」时才加载，且同时最多加载 2 个 =====
      （字体包动辄几百个字体，每个 CSS 里还有上百个切片，全部一次性加载会让整个页面崩溃） */
   const loaded = new Set(), loading = new Map(), mq = []; let mrun = 0;
+  const FACE = new Map();
   const lazyKind = e => e.kind === 'css' || e.kind === 'html';
   function pump() {
-    while (mrun < 2 && mq.length) {
+    while (mrun < 3 && mq.length) {
       const job = mq.shift(); mrun++;
       job().then(() => {}, () => {}).then(() => { mrun--; pump(); });
     }
@@ -479,6 +481,53 @@
     return u;
   }
   function ensureUsed() { const u = usedIds(); S.fonts.forEach(e => { if (lazyKind(e) && u.has(e.id)) ensureMounted(e); }); BI.forEach(e => { if (u.has(e.id)) ensureMounted(e); }); }
+
+  /* ========== 特定语言字体：把字体按文字范围裁成「别名字体」，放在字体栈最前面，所以一定生效，且只影响该语言的文字 ========== */
+  const FLANGS = [
+    ['en', '英文', [[0x20, 0x7e], [0xa0, 0x24f], [0x2018, 0x201d]]],
+    ['ja', '日文', [[0x3040, 0x30ff], [0x31f0, 0x31ff], [0xff66, 0xff9f]]],
+    ['ko', '韩文', [[0xac00, 0xd7af], [0x1100, 0x11ff], [0x3130, 0x318f], [0xa960, 0xa97f], [0xd7b0, 0xd7ff]]],
+    ['ru', '俄文', [[0x400, 0x52f], [0x1c80, 0x1c8f], [0x2de0, 0x2dff], [0xa640, 0xa69f]]],
+    ['th', '泰文', [[0xe00, 0xe7f]]],
+    ['ar', '阿拉伯文', [[0x600, 0x6ff], [0x750, 0x77f], [0x8a0, 0x8ff], [0xfb50, 0xfdff], [0xfe70, 0xfeff]]],
+  ];
+  const parseUR = t => { const o = []; for (const m of String(t).matchAll(/U\+([0-9a-f?]+)(?:\s*-\s*([0-9a-f]+))?/gi)) { const a = m[1]; if (a.includes('?')) o.push([parseInt(a.replace(/\?/g, '0'), 16), parseInt(a.replace(/\?/g, 'f'), 16)]); else o.push([parseInt(a, 16), m[2] ? parseInt(m[2], 16) : parseInt(a, 16)]); } return o; };
+  const interR = (A, B) => { const o = []; for (const [a1, a2] of A) for (const [b1, b2] of B) { const lo = Math.max(a1, b1), hi = Math.min(a2, b2); if (lo <= hi) o.push([lo, hi]); } return o; };
+  const fmtR = R => R.map(([a, b]) => a === b ? 'U+' + a.toString(16) : 'U+' + a.toString(16) + '-' + b.toString(16)).join(',');
+  function langFaces(txt, alias, ranges) {
+    const out = [];
+    for (const m of String(txt || '').matchAll(/@font-face\s*\{([^}]*)\}/gi)) {
+      let body = m[1];
+      const um = /unicode-range\s*:\s*([^;}]+)/i.exec(body);
+      const rg = um ? interR(parseUR(um[1]), ranges) : ranges;
+      if (!rg.length) continue;
+      body = body.replace(/unicode-range\s*:[^;}]+;?/ig, '').replace(/font-family\s*:[^;}]+;?/ig, '').trim().replace(/;?$/, ';');
+      out.push(`@font-face{font-family:"${alias}";${body}unicode-range:${fmtR(rg)}}`);
+    }
+    return out.join('\n');
+  }
+  const langEntry = v => { v = String(v || ''); return v.startsWith('p:') ? BI.get(v.slice(2)) : v.startsWith('f:') ? S.fonts.find(x => x.id === v.slice(2)) : null; };
+  const langStack = () => FLANGS.filter(l => langEntry((S.lang || {})[l[0]])).map(l => `"FM-L-${l[0]}"`).join(',');
+  const withLang = f => { const l = langStack(); return f && l ? l + ',' + f : f; };
+  let langKey = '', LANGCSS = '', langBusy = false, langAgain = false;
+  async function langBase(e) { return (e.kind === 'css' || e.kind === 'html') ? (FACE.get(e.id) || '') : await fontCssFor(e); }
+  async function langSync() {
+    if (langBusy) { langAgain = true; return; }
+    langBusy = true;
+    try {
+      do {
+        langAgain = false;
+        const sig = FLANGS.map(l => { const v = (S.lang || {})[l[0]] || '', e = langEntry(v); return l[0] + ':' + v + ':' + (e && (!lazyKind(e) || FACE.has(e.id)) ? 1 : 0); }).join('|');
+        if (sig === langKey) break;
+        let css = '';
+        for (const l of FLANGS) { const e = langEntry((S.lang || {})[l[0]]); if (!e) continue; try { css += langFaces(await langBase(e), 'FM-L-' + l[0], l[2]) + '\n'; } catch (x) {} }
+        langKey = sig; LANGCSS = css;
+        const el = doc.getElementById('fm-lang-style'); if (el) el.textContent = css;
+        try { inSoon(); } catch (x) {}
+      } while (langAgain);
+    } finally { langBusy = false; }
+  }
+  function ensureLang() { for (const l of FLANGS) { const e = langEntry((S.lang || {})[l[0]]); if (e && lazyKind(e)) ensureMounted(e); } langSync(); }
 
   /* ========== 生成 CSS（高优先级，压过美化） ========== */
   const HI = Array.from({ length: 14 }, (_, i) => `:not(#fm-x${i})`).join('');
@@ -543,7 +592,7 @@
   const PSE = ['::before', '::after', '::first-letter', '::first-line'];
   const FXDEF = '#e0e0e0';
   const NUMFACE = '@font-face{font-family:"FM-num";src:local("Helvetica Neue"),local("HelveticaNeue"),local("Roboto"),local("Arial"),local("Noto Sans"),local("Segoe UI");unicode-range:U+0030-0039}';
-  const famN = g => resolveFamily(g.family);
+  const famN = g => withLang(resolveFamily(g.family));
   const FXC = { line: 'lineColor', mark: 'markColor', mark2: 'markColor2' };
   const fxDecls = (k, f, top) => {
     const d = [], layers = [];
@@ -682,6 +731,7 @@
     if (GG.size != null) css += `${R} body{--mainFontSize:${GG.size}px!important}\n`;
     { const gf = famN(GM); if (gf) css += `${R}{--mainFontFamily:${gf}!important}\n`; }
     css += grp(GM, `${R} body`, { famDesc: GF, sbar: G.global.sbar });
+    { const ls = langStack(); if (ls && !resolveFamily(GM.family)) css += `${sel(`${R} body`, '*', XB + (G.global.sbar ? '' : NOSB))}{font-family:${ls},var(--mainFontFamily),system-ui,sans-serif!important}\n`; }
     css += grp(CH, `${R} #chat`, { sbar: G.chat.sbar });
     if (CH.size != null) css += `${R} #chat{--mainFontSize:${CH.size}px!important}\n`;
     const T = `${R} #chat .mes_text`;
@@ -705,7 +755,7 @@
     }
     for (const k of CKEYS) {
       if (k === 'text') continue;
-      const c = C[k], x = EF.cx[k], fam = resolveFamily(x.family);
+      const c = C[k], x = EF.cx[k], fam = withLang(resolveFamily(x.family));
       const d = [];
       const gc = gParse(c), c0 = gc.dir ? gc.c1 : c;
       if (c && !gc.dir) d.push('-webkit-text-fill-color:currentcolor', 'text-shadow:none');
@@ -734,6 +784,7 @@
   doc.documentElement.setAttribute('data-fm', '1');
   const styleEl = doc.createElement('style'); styleEl.id = 'fm-style'; doc.head.appendChild(styleEl);
   /* 第二份样式放进最先声明的 @layer：带 !important 的声明里，先声明的层级压过其它所有样式表（包括美化里的 @layer） */
+  const langEl = doc.createElement('style'); langEl.id = 'fm-lang-style'; doc.head.appendChild(langEl);
   const topEl = doc.createElement('style'); topEl.id = 'fm-style-top'; topEl.textContent = '@layer fmtop;';
   doc.head.insertBefore(topEl, doc.head.firstChild);
   let sbDirty = true;
@@ -742,6 +793,7 @@
   function apply() {
     const cssAll = buildCSS();
     try { ensureUsed(); } catch (x) {}
+    try { ensureLang(); } catch (x) {}
     const top = '@layer fmtop;' + (cssAll ? `@layer fmtop{${cssAll}}` : '');
     if (top !== lastTop) {
       lastTop = top; sbDirty = true;
@@ -846,6 +898,7 @@
         let css = '';
         for (const e of S.fonts) { if (e.kind === 'css' || e.kind === 'html' ? famOf(e).some(n => fam.includes(`"${n}"`)) : m.includes(e.family)) css += await fontCssFor(e) + '\n'; }
         for (const e of BI.values()) { if (famOf(e).some(n => fam.includes(`"${n}"`))) css += await fontCssFor(e) + '\n'; }
+        if (fam.includes('FM-L-')) css += LANGCSS + '\n';
         if (fam.includes('FM-num')) css += NUMFACE + '\n';
         css += `html body,html body :where(*):not(.fa):not([class*="fa-"]):not(i){${Object.entries(vals).map(([p, v]) => `${p}:${v}!important`).join(';')}${fam ? ';-webkit-text-stroke:0!important;text-shadow:none!important;font-variation-settings:normal!important' : ''}}`;
         if (!st) { st = d.createElement('style'); st.id = 'fm-ifr-style'; d.head.appendChild(st); }
@@ -1340,7 +1393,7 @@
     return `<div class="fm-prw fm-p" ${attr} data-p="${p}"><span class="fm-pl">${lb}</span>
       <input type="number" inputmode="decimal" step="any" placeholder="${(phO && phO[p] != null) ? phO[p] : PDEF[p]}${u || ''}" value="${v ?? ''}"><button class="fm-ib sm" data-act="rs">${IC.reset}</button></div>`;
   }).join('')}</div>`;
-  const selRow = (attr, val, mini) => `<div class="fm-sel ${mini ? 'mini' : 'fm-bar2'}" data-act="pick" ${attr}><span class="fl">字体</span>
+  const selRow = (attr, val, mini, label) => `<div class="fm-sel ${mini ? 'mini' : 'fm-bar2'}" data-act="pick" ${attr}><span class="fl">${label || '字体'}</span>
     <span class="fp" style="font-family:${fam1(val)}">${esc(val ? fontName(val) : '默认字体')}</span>${IC.chevR}</div>`;
   const searchBox = (id, val, ph, tk) => `<div class="fm-search">${IC.search}<input type="text" id="${id}" placeholder="${ph}" value="${esc(val)}" autocomplete="off"><button class="fm-x" data-act="sclear" data-t="${tk}">${IC.close}</button></div>`;
   const swH = (act, on) => `<div class="fm-sw ${on ? 'on' : ''}" style="margin-right:0" data-act="${act}"></div>`;
@@ -1364,7 +1417,12 @@
     const selH = selRow(`data-g="${key}"`, g.sys ? SYSV : g.family);
     const rstBar = `<div class="fm-sel fm-bar2 fm-rstc" data-act="greset"${S.scope === 'text' ? ' style="margin-bottom:.4em"' : ''}><span class="fl">${IC.reset}全部恢复默认</span></div>`;
     return ovBanner() + seg([['global', '全局'], ['chat', '聊天页'], ['text', '正文'], ['uc', '角色']], 'scope', S.scope) + sub + rstBar
-      + eye + (g.sys ? `<div class="fm-dim">${selH}</div>` : selH) + params + bw + sw2;
+      + eye + (g.sys ? `<div class="fm-dim">${selH}</div>` : selH) + params + bw + sw2 + langSec();
+  }
+  function langSec() {
+    const folded = S.ui.fold.lang, n = FLANGS.filter(l => S.lang[l[0]]).length;
+    const h = `<div class="fm-gh fold" data-act="fold" data-k="lang"><span>特定语言字体${n ? ' · ' + n : ''}</span>${folded ? IC.chevR : IC.chevD}</div>`;
+    return folded ? h : h + FLANGS.map(l => selRow(`data-l="${l[0]}"`, S.lang[l[0]] || '', false, l[1])).join('');
   }
 
   const fxPvRaw = (k, v) => { const g = gParse(v), t = g.dir ? { img: gBuild(g.dir, g.c1, g.c2), c1: g.c1 } : null; const d = fxDecls(k, S.fx[k], t); if (t) { d.push('color:transparent'); if (!S.fx[k].lineColor) d.push(`text-decoration-color:${g.c1}`); } return d.join(';'); };
@@ -1492,7 +1550,7 @@
       ? `<input type="text" class="fm-guess" placeholder="CSS 中的 font-family 名称" value="${esc(f.famGuess || '')}" style="margin:.4em 0 .3em">` : '';
     const ned = editing ? `<div class="fm-ned"><input type="text" class="fm-nm" value="${esc(f.name)}" placeholder="字体名称" autocomplete="off" spellcheck="false"><button class="fm-sbtn" data-act="nsave">保存</button><button class="fm-sbtn" data-act="nclear">清空</button></div>` : '';
     return `<div class="fm-li" data-id="${f.id}">${head}<div class="fm-lbody">${ned}
-      <div class="fm-pvt" data-pv="1" style="font-family:${fam1('f:' + f.id)}">${esc(sampleText())}</div>
+      <div class="fm-pvt" data-pv="1" data-fv="f:${f.id}" style="font-family:${fam1('f:' + f.id)}">${esc(sampleText())}</div>
       ${st ? `<div class="fm-li-st bad">${esc(st)}</div>` : ''}${guess}</div></div>`;
   }
   function libList() {
@@ -1520,14 +1578,14 @@
   function bRow(p) {
     const val = 'p:' + p[0], open = pvOpen.has(val);
     if (open) ensureMounted(BI.get(p[0]));
-    const head = `<div class="fm-lrow" data-act="bpv" data-val="${val}"><span class="nm">${esc(p[1])}</span>${open ? IC.chevU : IC.chevD}</div>`;
+    const head = `<div class="fm-lrow" data-act="bpv" data-val="${val}"><span class="nm">${esc(p[1])}</span>${open ? `<button class="fm-ib sm dng" data-act="bdel" data-val="${val}">${IC.bin}</button>` : ''}${open ? IC.chevU : IC.chevD}</div>`;
     if (!open) return `<div class="fm-li">${head}</div>`;
-    return `<div class="fm-li">${head}<div class="fm-lbody"><div class="fm-pvt" data-pv="1" style="font-family:${fam1(val)}">${esc(sampleText())}</div></div></div>`;
+    return `<div class="fm-li">${head}<div class="fm-lbody"><div class="fm-pvt" data-pv="1" data-fv="${val}" style="font-family:${fam1(val)}">${esc(sampleText())}</div>${errs.get('bi-' + p[0]) ? `<div class="fm-li-st bad">${esc(errs.get('bi-' + p[0]))}</div>` : ''}</div></div>`;
   }
   function blistHTML() {
     const kw = lq.trim().toLowerCase();
     if (S.ui.fold.libBuiltin && !kw) return '';
-    const list = PRE.filter(p => !kw || p[1].toLowerCase().includes(kw));
+    const list = visiblePresets().filter(p => !kw || p[1].toLowerCase().includes(kw));
     return list.length ? `<div class="fm-card">${list.map(bRow).join('')}</div>` : '';
   }
   const refreshB = () => { const b = $('#fm-blist'); if (b) b.innerHTML = blistHTML(); };
@@ -1605,13 +1663,13 @@
     const bFold = S.ui.fold.libBuiltin && !lq.trim();
     const mine = folded ? '' : `<div class="fm-srow">${searchBox('fm-lq', lq, '搜索', 'lq')}<button class="fm-ebtn" data-act="lexp">${allOpen ? '收起' : '展开'}</button></div>
       <div id="fm-pvbar">${pvBar()}</div>
-      <div class="fm-gh fold" data-act="fold" data-k="libBuiltin"><span>内置字体 · ${PRE.length}</span>${bFold ? IC.chevR : IC.chevD}</div>
+      <div class="fm-gh fold" data-act="fold" data-k="libBuiltin"><span>内置字体 · ${visiblePresets().length}</span>${bFold ? IC.chevR : IC.chevD}</div>
       <div id="fm-blist">${blistHTML()}</div>
       <div class="fm-gh fold" data-act="fold" data-k="fontList"><span>我的字体 · ${S.fonts.length}</span>${S.ui.fold.fontList ? IC.chevR : IC.chevD}</div>
       ${S.ui.fold.fontList ? '' : `<div class="fm-tools" id="fm-tools">${toolsHTML()}</div><div id="fm-llist">${libList()}</div>`}`;
     return `<div class="fm-links"><a href="https://fonts.zeoseven.com" target="_blank" rel="noopener">ZeoSeven${IC.ext}</a><a href="https://fonts.google.com" target="_blank" rel="noopener">Google Fonts${IC.ext}</a></div>
       <div class="fm-card pad">${seg(kinds, 'kind', impKind)}${form}<div class="fm-msg ${impType}">${esc(impMsg)}</div></div>
-      <div class="fm-gh fold" data-act="fold" data-k="libMine"><span>字体 · ${PRE.length + S.fonts.length}</span>${S.ui.fold.libMine ? IC.chevR : IC.chevD}</div>${mine}${recipeSec()}${themeSec()}`;
+      <div class="fm-gh fold" data-act="fold" data-k="libMine"><span>字体 · ${visiblePresets().length + S.fonts.length}</span>${S.ui.fold.libMine ? IC.chevR : IC.chevD}</div>${mine}${recipeSec()}${themeSec()}`;
   }
 
   /* ----- 字体库导出 / 分类 / 打包 ----- */
@@ -1863,15 +1921,17 @@
 
     /* ----- 选择字体 ----- */
   const presetItems = () => visiblePresets().map(p => ({ val: 'p:' + p[0], name: p[1], css: preFam(p[0]) }));
-  const mineItems = () => S.fonts.map(f => ({ val: 'f:' + f.id, name: f.name, css: resolveFamily('f:' + f.id) }));
-  const tgGet = t => t.t === 'b' ? (String(S.bind[t.k] || '').startsWith('font:') ? S.bind[t.k].slice(5) : '') : t.t === 'u' ? (S.ui[t.k] || '') : t.t === 'c' ? S.cx[t.k].family : S.g[t.k].family;
-  const tgSet = (t, v) => { if (t.t === 'b') { if (v) S.bind[t.k] = 'font:' + v; else delete S.bind[t.k]; } else if (t.t === 'u') S.ui[t.k] = v; else if (t.t === 'c') S.cx[t.k].family = v; else S.g[t.k].family = v; };
-  const tgName = t => t.t === 'b' ? t.k : t.t === 'u' ? '面板字体' : t.t === 'c' ? ((CITEMS.find(c => c[0] === t.k) || [])[1] || '') : GNAME[t.k];
+  const mineItems = () => S.fonts.map(f => ({ val: 'f:' + f.id, name: f.name, css: resolveFamily('f:' + f.id), cat: f.cat || '' }));
+  const tgGet = t => t.t === 'l' ? (S.lang[t.k] || '') : t.t === 'b' ? (String(S.bind[t.k] || '').startsWith('font:') ? S.bind[t.k].slice(5) : '') : t.t === 'u' ? (S.ui[t.k] || '') : t.t === 'c' ? S.cx[t.k].family : S.g[t.k].family;
+  const tgSet = (t, v) => { if (t.t === 'l') { if (v) S.lang[t.k] = v; else delete S.lang[t.k]; } else if (t.t === 'b') { if (v) S.bind[t.k] = 'font:' + v; else delete S.bind[t.k]; } else if (t.t === 'u') S.ui[t.k] = v; else if (t.t === 'c') S.cx[t.k].family = v; else S.g[t.k].family = v; };
+  const tgName = t => t.t === 'l' ? ((FLANGS.find(l => l[0] === t.k) || [])[1] || '') + '字体' : t.t === 'b' ? t.k : t.t === 'u' ? '面板字体' : t.t === 'c' ? ((CITEMS.find(c => c[0] === t.k) || [])[1] || '') : GNAME[t.k];
   function fiHTML(it, isCur) {
     const open = S.pv.pAll || pvOpen.has(it.val);
-    if (open && it.val.startsWith('p:')) { const b = BI.get(it.val.slice(2)); if (b) ensureMounted(b); }
+    let eid = '';
+    if (open && it.val.startsWith('p:')) { const b = BI.get(it.val.slice(2)); if (b) { eid = b.id; ensureMounted(b); } }
+    else if (open && it.val.startsWith('f:')) { const f = S.fonts.find(x => x.id === it.val.slice(2)); if (f) { eid = f.id; if (lazyKind(f) && !loaded.has(f.id)) ensureMounted(f); } }
     return `<div class="fm-fi ${isCur ? 'sel' : ''} ${open ? 'open' : ''}"><div class="fm-fr" data-act="choose" data-val="${esc(it.val)}"><span class="nm">${esc(it.name)}</span>${isCur ? IC.check : ''}${eyeBtn('pvt', open, it.val)}</div>
-      ${open ? `<div class="fm-pvt" data-pv="1" style="font-family:${esc(it.css || 'inherit')}">${esc(sampleText())}</div>` : ''}</div>`;
+      ${open ? `<div class="fm-pvt" data-pv="1" data-fv="${esc(it.val)}" style="font-family:${esc(it.css || 'inherit')}">${esc(sampleText())}</div>${errs.get(eid) ? `<div class="fm-li-st bad">${esc(errs.get(eid))}</div>` : ''}` : ''}</div>`;
   }
   function fontListHTML() {
     const cur = tgGet(pick), kw = q.trim().toLowerCase();
@@ -1888,7 +1948,25 @@
       const folded = S.ui.fold[key] && !kw;
       return `<div class="fm-gh fold" data-act="fold" data-k="${key}"><span>${title} · ${list.length}</span>${folded ? IC.chevR : IC.chevD}</div>` + (folded ? '' : list.map(it => fiHTML(it, false)).join(''));
     };
-    h += sec('builtin', '内置字体', pres) + sec('mine', '我的字体', mine);
+    h += sec('builtin', '内置字体', pres);
+    {
+      const list = mine.filter(it => it.val !== cur && match(it));
+      if (list.length) {
+        const folded = S.ui.fold.mine && !kw;
+        h += `<div class="fm-gh fold" data-act="fold" data-k="mine"><span>我的字体 · ${list.length}</span>${folded ? IC.chevR : IC.chevD}</div>`;
+        if (!folded) {
+          if (!S.cats.length) h += list.map(it => fiHTML(it, false)).join('');
+          else {
+            const groups = [...S.cats.map(c => ({ id: c.id, name: c.name })), { id: '', name: '未分类' }];
+            for (const gp of groups) {
+              const gl = list.filter(it => (it.cat || '') === gp.id); if (!gl.length) continue;
+              const fk = 'pc:' + (gp.id || '_'), gf = S.ui.fold[fk] && !kw;
+              h += `<div class="fm-gh fold" data-act="pcfold" data-k="${fk}" style="margin-left:.7em"><span>${esc(gp.name)} · ${gl.length}</span>${gf ? IC.chevR : IC.chevD}</div>` + (gf ? '' : gl.map(it => fiHTML(it, false)).join(''));
+            }
+          }
+        }
+      }
+    }
     return h || '<div class="fm-empty">Not Found</div>';
   }
   function pickerView() {
@@ -1906,8 +1984,8 @@
   function refreshAfterFont() {
     if (panel.style.display !== 'flex') return;
     const ae = SR.activeElement;
-    if (pick) { const l = $('#fm-flist'); if (l) l.innerHTML = fontListHTML(); }
-    else if (S.tab === 'fonts') { const l = $('#fm-llist'); if (l && !(ae && l.contains(ae))) l.innerHTML = libList(); refreshB(); }
+    if (pick) { $$('.fm-pvt[data-fv]').forEach(n => { n.style.fontFamily = resolveFamily(n.dataset.fv) || 'inherit'; }); }
+    else if (S.tab === 'fonts') { const l = $('#fm-llist'); if (l && !(ae && l.contains(ae))) l.innerHTML = libList(); refreshB(); $$('.fm-pvt[data-fv]').forEach(n => { n.style.fontFamily = resolveFamily(n.dataset.fv) || 'inherit'; }); }
   }
   function updEnable() {
     $('.fm-sw').classList.toggle('on', S.enabled);
@@ -2116,7 +2194,7 @@
   }
   function doResetFont() {
     for (const k of GROUPS) S.g[k] = newGroup();
-    S.eye = false; S.colorFollow = false;
+    S.eye = false; S.colorFollow = false; S.lang = {};
     for (const k of CKEYS) { S.colors[k] = ''; S.cx[k] = newCx(); } for (const k of STYLE_KEYS) S.fx[k] = newFx();
     apply(); save(); render(); toast('已重置字体和颜色样式');
   }
@@ -2141,7 +2219,7 @@
     if (a === 'tab') { S.tab = t.dataset.v; pick = null; save(); render(true); }
     else if (a === 'scope') { S.scope = t.dataset.v; save(); render(true); }
     else if (a === 'ucsub') { ucSub = t.dataset.v; render(true); }
-    else if (a === 'pick') { pick = t.dataset.u ? { t: 'u', k: t.dataset.u } : t.dataset.c ? { t: 'c', k: t.dataset.c } : { t: 'g', k: t.dataset.g }; q = ''; pickRet = body.scrollTop; render(true); }
+    else if (a === 'pick') { pick = t.dataset.l ? { t: 'l', k: t.dataset.l } : t.dataset.u ? { t: 'u', k: t.dataset.u } : t.dataset.c ? { t: 'c', k: t.dataset.c } : { t: 'g', k: t.dataset.g }; q = ''; pickRet = body.scrollTop; render(true); }
     else if (a === 'pkback') { pick = null; render(); body.scrollTop = pickRet; }
     else if (a === 'pkreset') { tgSet(pick, ''); apply(); if (pick.t === 'u') theme(); save(); render(); toast('已恢复默认'); }
     else if (a === 'choose') {
@@ -2151,6 +2229,11 @@
     }
     else if (a === 'pvt') { const k = t.dataset.key; pvOpen.has(k) ? pvOpen.delete(k) : pvOpen.add(k); $('#fm-flist').innerHTML = fontListHTML(); }
     else if (a === 'bpv') { const k = t.dataset.val; pvOpen.has(k) ? pvOpen.delete(k) : pvOpen.add(k); refreshB(); }
+    else if (a === 'bdel') {
+      const k = (t.dataset.val || '').slice(2), p = PRE_MAP[k]; if (!p) return;
+      ask('删除字体', `确定删除「${p[1]}」吗？\n删除后可通过「清空设置」恢复。`, '删除', true, () => { if (!S.bdel.includes(k)) S.bdel.push(k); pvOpen.delete('p:' + k); save(); render(); toast('已删除'); });
+    }
+    else if (a === 'pcfold') { const k = t.dataset.k; S.ui.fold[k] = !S.ui.fold[k]; save(); const l = $('#fm-flist'); if (l) l.innerHTML = fontListHTML(); }
     else if (a === 'pall') { S.pv.pAll = !S.pv.pAll; pvOpen.clear(); save(); render(); }
     else if (a === 'fold') { const k = t.dataset.k; S.ui.fold[k] = !S.ui.fold[k]; save(); render(); }
 
