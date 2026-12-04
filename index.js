@@ -9,6 +9,8 @@
   const uid = () => Math.random().toString(36).slice(2, 9);
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
   const later = (fn, ms) => P.setTimeout(fn, ms);
+  /* 空闲时再干活：不抢渲染帧（不支持 requestIdleCallback 的浏览器退化为短延时） */
+  const idle = fn => { try { if (P.requestIdleCallback) return P.requestIdleCallback(fn, { timeout: 1500 }); } catch (x) {} return P.setTimeout(fn, 120); };
   const isHex6 = v => /^#[0-9a-f]{6}$/i.test(v || '');
   /* 渐变文字颜色：直接存成 linear-gradient(90deg|180deg,起点色,终点色) 字符串，放在原来的颜色字段里 */
   const GTOK = '((?:[^,()]|\\([^)]*\\))+?)';
@@ -523,7 +525,7 @@
   }
   const langEntry = v => { v = String(v || ''); return v.startsWith('p:') ? BI.get(v.slice(2)) : v.startsWith('f:') ? S.fonts.find(x => x.id === v.slice(2)) : null; };
   /* 别名字体：每个「语言 + 字体」一个，样式生成时登记，随后异步生成 @font-face */
-  let LU = new Map(), LGACT = new Set(), lgSigK = '', lgGen = 0, lgMarked = false, lgSig = new WeakMap();
+  let LU = new Map(), LGACT = new Set(), lgSigK = '', lgGen = 0, lgMarked = false, lgSig = new WeakMap(), lgDirty = new Set();
   const aliasOf = (lang, val) => { const a = 'FM-L-' + lang + '-' + String(val).replace(/[^a-z0-9]/gi, ''); LU.set(a, [lang, val]); return a; };
   const gStack = lg => lg ? FLANGS.filter(l => l[3] === 's' && lg[l[0]] && langEntry(lg[l[0]])).map(l => `"${aliasOf(l[0], lg[l[0]])}"`).join(',') : '';
   function markerCss(g, base, xb) {
@@ -588,8 +590,13 @@
       return;
     }
     lgMarked = true;
-    doc.querySelectorAll('#chat .mes_text').forEach(m => {
-      const key = (m.textContent || '').length + ':' + lgGen; if (lgSig.get(m) === key) return; lgSig.set(m, key);
+    /* 只重新检查：最后 30 条、刚被改动的、以及设置变过的；老楼层不再每次都读一遍全文 */
+    const dirty = lgDirty; lgDirty = new Set();
+    const all = doc.querySelectorAll('#chat .mes_text'), tail = all.length - 30;
+    all.forEach((m, i) => {
+      const prev = lgSig.get(m);
+      if (prev !== undefined && i < tail && !dirty.has(m) && prev.endsWith(':' + lgGen)) return;
+      const key = (m.textContent || '').length + ':' + lgGen; if (prev === key) return; lgSig.set(m, key);
       const bl = m.querySelectorAll(LGBLK), list = bl.length ? [...bl] : [m];
       for (const b of list) {
         const k = lgDetect(b.textContent || '');
@@ -864,13 +871,14 @@
   let sbDirty = true;
   const LAYER_OK = (() => { try { return typeof P.CSSLayerBlockRule !== 'undefined'; } catch (e) { return false; } })();
   let lastTop = null;
+  let ifrGen = 0;
   function apply() {
     const cssAll = buildCSS();
     try { ensureUsed(); } catch (x) {}
     try { ensureLang(); } catch (x) {}
     const top = '@layer fmtop;' + (cssAll ? `@layer fmtop{${cssAll}}` : '');
     if (top !== lastTop) {
-      lastTop = top; sbDirty = true;
+      lastTop = top; sbDirty = true; ifrGen++;
       /* 支持 @layer 时，只保留最高优先级的这一份（另一份重复的样式会让整页多做一遍样式计算） */
       const plain = LAYER_OK ? '' : cssAll;
       if (styleEl.textContent !== plain) styleEl.textContent = plain;
@@ -921,8 +929,16 @@
   };
   const OVP = ['font-family', 'font-size', 'font-weight', 'line-height', 'letter-spacing'];
   /* 行内 style 里带 !important 的字体 / 字号 / 粗细 / 行高 / 字距：元素自带的行内样式连 @layer 也压不过，只能直接改写 */
-  function inlineFix() {
-    doc.querySelectorAll('[style*="font"], [style*="line-height"], [style*="letter-spacing"], [data-fm-ov]').forEach(n => {
+  function inlineFix(roots) {
+    const SEL = '[style*="font"], [style*="line-height"], [style*="letter-spacing"], [data-fm-ov]';
+    let list;
+    if (roots) {
+      /* 增量：只扫刚新增的节点及其子孙，不再每次全文档扫描 */
+      const seen = new Set();
+      for (const r of roots) { try { if (!r.isConnected) continue; if (r.matches(SEL)) seen.add(r); r.querySelectorAll(SEL).forEach(n => seen.add(n)); } catch (x) {} }
+      list = [...seen];
+    } else list = doc.querySelectorAll(SEL);
+    list.forEach(n => {
       try {
         if (n.closest('#fm-panel,#fm-btn,#fm-wand') || n.hasAttribute('data-fm-tp')) return;
         let saved = {}; const raw = n.getAttribute('data-fm-ov');
@@ -967,7 +983,9 @@
         let st = d.getElementById('fm-ifr-style');
         const vals = S.enabled ? valsFor(f) : null;
         const fam = (vals && vals['font-family']) || '';
-        if (!vals || !Object.keys(vals).length) { if (st) st.remove(); continue; }
+        if (!vals || !Object.keys(vals).length) { if (st) st.remove(); f.__fmSig = ''; continue; }
+        const sig = fam + '|' + JSON.stringify(vals) + '|' + S.fonts.length + '|' + ifrGen;
+        if (st && f.__fmSig === sig) continue;
         const ids = new Set(); const m = fam.match(/FM-[a-z0-9]+/g) || [];
         let css = '';
         for (const e of S.fonts) { if (e.kind === 'css' || e.kind === 'html' ? famOf(e).some(n => fam.includes(`"${n}"`)) : m.includes(e.family)) css += await fontCssFor(e) + '\n'; }
@@ -977,10 +995,12 @@
         css += `html body,html body :where(*):not(.fa):not([class*="fa-"]):not(i){${Object.entries(vals).map(([p, v]) => `${p}:${v}!important`).join(';')}${fam ? ';-webkit-text-stroke:0!important;text-shadow:none!important;font-variation-settings:normal!important' : ''}}`;
         if (!st) { st = d.createElement('style'); st.id = 'fm-ifr-style'; d.head.appendChild(st); }
         if (st.textContent !== css) st.textContent = css;
+        f.__fmSig = sig;
       }
     } catch (x) {} finally { ifrBusy = false; }
   }
-  let inT = 0, mo = null, moTry = 0;
+  let inT = 0, mo = null, moTry = 0, dead = false, inCost = 0, lastRun = 0, fullNext = true;
+  const inRoots = new Set();
   /* 状态栏不同步时：状态栏会从上层元素继承管理器的字体，所以把它「本来的字体」固定到它自己身上 */
   function sbFix() {
     if (sbDirty) { doc.querySelectorAll('[data-fm-sb]').forEach(e => { const l = e.getAttribute('data-fm-sb'); if (l && l !== '-') l.split(',').forEach(p => e.style.removeProperty(p)); e.removeAttribute('data-fm-sb'); }); sbDirty = false; }
@@ -1037,15 +1057,48 @@
     panels.forEach((el, i) => put(el, pv[i]));
     if (changed && !again) { clearTimeout(tpT); tpT = later(() => { tpSig = ''; try { topFix(true); } catch (x) {} }, 1200); }
   }
-  const inSoon = () => { if (inT) return; inT = later(() => { inT = 0; try { inlineFix(); } catch (x) {} try { lgFix(); } catch (x) {} try { sbFix(); } catch (x) {} try { iframeFix(); } catch (x) {} try { topFix(); } catch (x) {} }, 250); };
+  /* inSoon()：整页重扫；inSoon([节点…])：只扫这些新增节点。
+     间隔随上一轮耗时自适应（越慢越稀），并放进浏览器空闲时间执行 */
+  const inSoon = roots => {
+    if (Array.isArray(roots)) { for (const r of roots) inRoots.add(r); } else fullNext = true;
+    if (inT) return;
+    const wait = Math.min(3000, Math.max(250, inCost * 8));
+    inT = later(() => { idle(runIn); }, wait);
+  };
+  function runIn() {
+    inT = 0;
+    if (dead) return;
+    if (doc.hidden) { fullNext = true; return; }
+    const full = fullNext || inRoots.size > 150;
+    const roots = full ? null : [...inRoots];
+    fullNext = false; inRoots.clear();
+    const t0 = P.performance.now();
+    try { inlineFix(roots); } catch (x) {} try { lgFix(); } catch (x) {} try { sbFix(); } catch (x) {} try { iframeFix(); } catch (x) {} try { topFix(); } catch (x) {}
+    inCost = P.performance.now() - t0; lastRun = Date.now();
+  }
   function watchChat() {
     const c = doc.getElementById('chat');
     if (!c || !doc.body) { if (++moTry < 30) later(watchChat, 1000); return; }
     const mine = n => { try { const el = n && n.nodeType === 1 ? n : (n && n.parentElement); return !!(el && el.closest && el.closest('#fm-panel,#fm-btn,#fm-wand,#fm-ext-settings')); } catch (x) { return false; } };
-    try { mo = new P.MutationObserver(ms => { try { if (ms.every(m => mine(m.target))) return; } catch (x) {} inSoon(); }); mo.observe(doc.body, { childList: true, subtree: true }); } catch (x) {}
+    try {
+      mo = new P.MutationObserver(ms => {
+        try {
+          const add = []; let any = false;
+          for (const m of ms) {
+            if (mine(m.target)) continue;
+            if (!m.addedNodes.length) continue;   /* 纯删除不需要处理 */
+            any = true;
+            for (const n of m.addedNodes) if (n.nodeType === 1) add.push(n);
+            try { const mt = m.target.closest && m.target.closest('.mes_text'); if (mt) lgDirty.add(mt); } catch (x) {}
+          }
+          if (any) inSoon(add);
+        } catch (x) { inSoon(); }
+      });
+      mo.observe(doc.body, { childList: true, subtree: true });
+    } catch (x) {}
     inSoon();
   }
-  const ifrT = P.setInterval(() => { try { if (doc.hidden) return; inlineFix(); } catch (x) {} try { iframeFix(); } catch (x) {} }, 2000);
+  const ifrT = P.setInterval(() => { try { if (doc.hidden) return; if (Date.now() - lastRun < 4000) return; inSoon(); } catch (x) {} }, 5000);
 
   /* ========== 界面样式（无阴影 / 无模糊） ========== */
   const ui = doc.createElement('style'); ui.id = 'fm-ui-style';
@@ -2843,7 +2896,16 @@
 
   /* ========== 启动 ========== */
   theme(); updEnable(); updBall(); apply(); applySize(); placeBall();
-  S.fonts.forEach(e => { if (lazyKind(e)) return; mount(e).then(() => { apply(); warm(e); UPDATE_UI(); }).catch(() => {}); });
+  {
+    /* 启动时只立刻加载「正在使用」的字体；其余的排队、一次一个、等浏览器空闲再加载（大字体一次性全解码会卡死整个页面） */
+    const used = usedIds(), first = [], rest = [];
+    S.fonts.forEach(e => { if (lazyKind(e)) return; (used.has(e.id) ? first : rest).push(e); });
+    const go = e => mount(e).then(() => { if (dead) return; apply(); warm(e); UPDATE_UI(); }).catch(() => {});
+    first.forEach(go);
+    let qi = 0;
+    const next = () => { if (dead || qi >= rest.length) return; go(rest[qi++]).then(() => idle(next)); };
+    later(() => idle(next), 3000);
+  }
   /* ===== 扩展页面入口（设置抽屉：打开面板 / 悬浮球 / 检查更新 / 版本号） ===== */
   const REPO = 'huixiangdanta/Pie-FontManager', EXT_DIR = 'Pie-FontManager', VER_FALLBACK = '1.0.0';
   let extT = 0, extMsgT = 0, extTry = 0, localVer = '', remoteVer = '', extBusy = false, extName = EXT_DIR, extGlobal = null, gitNew = false;
@@ -2989,6 +3051,7 @@
   } catch (x) {} }, 1500);
 
   const cleanup = () => {
+    dead = true;
     clearTimeout(applyT); clearTimeout(saveT); clearTimeout(toastT); clearTimeout(warmT); clearTimeout(wandT); clearTimeout(extT); clearInterval(themeT); clearInterval(ifrT); clearTimeout(inT); clearTimeout(ballTapT); try { mo && mo.disconnect(); } catch (x) {}
     P.removeEventListener('resize', onResize);
     doc.removeEventListener('pointerdown', onOutDown, true); doc.removeEventListener('pointerup', onOutUp, true); doc.removeEventListener('pointercancel', onOutCancel, true);
