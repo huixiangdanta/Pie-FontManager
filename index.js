@@ -248,7 +248,7 @@
     if (s.pv.src !== 'auto' && !TCODE[s.pv.src]) s.pv.src = 'auto';
     if (!TCODE[s.pv.tgt]) s.pv.tgt = 'en';
     if (typeof s.pv.custom !== 'string') s.pv.custom = '';
-    for (const k of GROUPS) { s.g[k].family = fixVal(s.g[k].family); s.g[k].bold = !!s.g[k].bold; s.g[k].thin = !!s.g[k].thin && !s.g[k].bold; s.g[k].sys = !!s.g[k].sys; s.g[k].sbar = !!s.g[k].sbar; s.g[k].numSys = s.g[k].numSys !== false; for (const p of ['sbSize', 'sbWeight']) { const v = s.g[k][p]; s.g[k][p] = (typeof v === 'number' && isFinite(v)) ? v : null; } s.g[k].sbFamily = fixVal(s.g[k].sbFamily); s.g[k].sbColor = typeof s.g[k].sbColor === 'string' ? s.g[k].sbColor.trim() : ''; { const v = s.g[k].sbScale; s.g[k].sbScale = (typeof v === 'number' && isFinite(v) && v > 0 && v <= 10) ? v : null; } { const v = s.g[k].sbShrink; s.g[k].sbShrink = (typeof v === 'number' && isFinite(v) && v >= 1 && v <= 10 && s.g[k].sbScale == null) ? v : null; } s.g[k].sbBold = !!s.g[k].sbBold; s.g[k].sbThin = !!s.g[k].sbThin && !s.g[k].sbBold; }
+    for (const k of GROUPS) { s.g[k].family = fixVal(s.g[k].family); s.g[k].bold = !!s.g[k].bold; s.g[k].thin = !!s.g[k].thin && !s.g[k].bold; s.g[k].sys = !!s.g[k].sys; s.g[k].sbar = !!s.g[k].sbar; s.g[k].numSys = s.g[k].numSys !== false; for (const p of ['sbSize', 'sbWeight']) { const v = s.g[k][p]; s.g[k][p] = (typeof v === 'number' && isFinite(v)) ? v : null; } s.g[k].sbFamily = fixVal(s.g[k].sbFamily); s.g[k].sbColor = typeof s.g[k].sbColor === 'string' ? s.g[k].sbColor.trim() : ''; { const v = s.g[k].sbScale; s.g[k].sbScale = (typeof v === 'number' && isFinite(v) && v > 0 && v <= 10) ? v : null; } { const v = s.g[k].sbShrink; s.g[k].sbShrink = (typeof v === 'number' && isFinite(v) && v > 0 && v <= 10) ? v : null; } s.g[k].sbBold = !!s.g[k].sbBold; s.g[k].sbThin = !!s.g[k].sbThin && !s.g[k].sbBold; }
     for (const k of STYLE_KEYS) {
       const f = s.fx[k], pick = (v, arr) => arr.includes(v) ? v : '', num = v => (typeof v === 'number' && isFinite(v)) ? v : null;
       f.line = pick(f.line, ['', 'none', 'solid', 'double', 'wavy', 'dashed', 'ddash', 'dotted', 'ddot', 'dotmark', 'box', 'dbox']); f.lround = pick(f.lround, ['', 'sq', 'rd']); f.lrad = num(f.lrad); f.lpos = pick(f.lpos, ['', 'under', 'over', 'through', 'both']);
@@ -865,7 +865,7 @@
     }
     const rp = (S.resetProps || '').split(/[,\s]+/).filter(x => /^-?[a-z][a-z-]*$/.test(x));
     if (rp.length) css += `${T}${xbT},${T} :where(*)${xbT}{${rp.map(p => p + ':unset!important').join(';')}}\n`;
-    css += `/*fm-sc ${GROUPS.map(k => G[k].sbScale != null ? G[k].sbScale : (G[k].sbShrink != null ? '/' + G[k].sbShrink : '')).join(',')}*/`;
+    css += `/*fm-sc ${GROUPS.map(k => (G[k].sbScale == null ? '' : G[k].sbScale) + '/' + (G[k].sbShrink == null ? '' : G[k].sbShrink)).join(',')}*/`;
     return css;
   }
 
@@ -1047,15 +1047,13 @@
     if (!Array.isArray(a) || e.style.getPropertyValue('font-size') !== a[2]) return;
     if (a[0]) e.style.setProperty('font-size', a[0], a[1]); else e.style.removeProperty('font-size');
   }
-  /* 等比例放大 = ×倍数；等比例缩小 = ÷倍数（二者互斥，放大优先） */
-  const scOf = g => g.sbScale != null ? g.sbScale : (g.sbShrink != null && g.sbShrink > 0 ? 1 / g.sbShrink : null);
   function sbScaleFix() {
     if (scDirty) { doc.querySelectorAll('[data-fm-sc]').forEach(scRestore); scGen++; scDirty = false; }
-    if (!S.enabled || !EF || !GROUPS.some(k => scOf(EF.g[k]) != null)) return;
+    if (!S.enabled || !EF || !GROUPS.some(k => EF.g[k].sbScale != null || EF.g[k].sbShrink != null)) return;
     let roots;
     try { roots = [...doc.querySelectorAll(SBS)].filter(e => !SC_SKIP.has(e.tagName) && !(e.parentElement && e.parentElement.closest(SBS)) && !e.closest('#fm-panel')); } catch (x) { return; }
     for (const root of roots) {
-      const g0 = EF.g, gk = chainOf(root).find(k => scOf(g0[k]) != null), k = gk ? scOf(g0[gk]) : null;
+      const g0 = EF.g, gk = chainOf(root).find(k => g0[k].sbScale != null || g0[k].sbShrink != null), k = gk ? (g0[gk].sbScale != null ? g0[gk].sbScale : 1 / g0[gk].sbShrink) : null;
       const all = root.getElementsByTagName('*'), sig = scGen + '|' + k + '|' + all.length;
       if (root.__fmSc === sig) continue;
       const list = [root, ...all];
@@ -1166,6 +1164,7 @@
   #fm-btn.ndb i{border:0}
   #fm-btn.on i{background:var(--bon,#18181b)}
   #fm-panel{position:fixed;left:0;top:0;z-index:99999;display:none;flex-direction:column;width:330px;max-width:calc(100vw - 8px);background:var(--bg);color:var(--fg);border:1px solid var(--line);border-radius:18px;overflow:hidden;font-family:var(--pff,system-ui,-apple-system,sans-serif)!important;font-size:var(--fs,13px)!important;line-height:1.45!important;letter-spacing:normal!important;font-weight:400!important;text-align:left;font-style:normal!important;text-rendering:optimizeLegibility;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;filter:none;opacity:1;-webkit-text-stroke:0!important}
+  #fm-panel.fm-dragging{will-change:transform}
   #fm-panel,#fm-panel *{box-sizing:border-box;-webkit-tap-highlight-color:transparent;text-shadow:none!important;-webkit-text-stroke:0!important}
   #fm-panel [hidden]{display:none!important}
   #fm-panel svg{width:1.2em;height:1.2em;display:block;flex-shrink:0;pointer-events:none}
@@ -1602,8 +1601,7 @@
     const sbSizeB = FD.sbSize ? '' : sbp('sbSize', '字号', g.sbSize)
       + `<div class="fm-prw fm-p" data-g="${key}" data-p="sbScale"><span class="fm-pl">等比例放大</span><input type="number" inputmode="decimal" step="any" placeholder="倍数" value="${g.sbScale ?? ''}"><button class="fm-ib sm" data-act="sbscale" data-v="">${IC.reset}</button></div>`
       + `<div class="fm-seg fm-sbseg" data-sbk="${key}">${[1.1, 1.2, 1.5, 2].map(v => `<span data-act="sbscale" data-v="${v}" class="${g.sbScale === v ? 'on' : ''}">×${v}</span>`).join('')}</div>`
-      + `<div class="fm-prw fm-p" data-g="${key}" data-p="sbShrink"><span class="fm-pl">等比例缩小</span><input type="number" inputmode="decimal" step="any" placeholder="倍数" value="${g.sbShrink ?? ''}"><button class="fm-ib sm" data-act="sbshrink" data-v="">${IC.reset}</button></div>`
-      + `<div class="fm-seg fm-sbseg" data-sbk="${key}">${[1.1, 1.2, 1.5, 2].map(v => `<span data-act="sbshrink" data-v="${v}" class="${g.sbShrink === v ? 'on' : ''}">÷${v}</span>`).join('')}</div>`;
+      + `<div class="fm-prw fm-p" data-g="${key}" data-p="sbShrink"><span class="fm-pl">等比例缩小</span><input type="number" inputmode="decimal" step="any" placeholder="倍数" value="${g.sbShrink ?? ''}"><button class="fm-ib sm" data-act="sbshrink" data-v="">${IC.reset}</button></div>`;
     const sbWeightH = `<div class="fm-prw fm-sbf" data-act="fold" data-k="sbWeight"><span class="fm-pl">状态栏粗细</span><span class="fp">${sumW}</span>${chv(FD.sbWeight)}</div>`;
     const sbWeightB = FD.sbWeight ? '' : sbp('sbWeight', '粗细', g.sbWeight)
       + `<div class="fm-prw"><span class="fm-pl">粗细增强</span>${swH('sbbold', g.sbBold)}</div><div class="fm-prw"><span class="fm-pl">粗细减弱</span>${swH('sbthin', g.sbThin)}</div>`;
@@ -2386,7 +2384,7 @@
   }
 
   /* ========== 重置 ========== */
-  function centerPanel() { try { panel.__fmForceEnd && panel.__fmForceEnd(); } catch (x) {} panel.classList.remove('fm-dragging'); put(panel, pp, (P.innerWidth - panel.offsetWidth) / 2, (P.innerHeight - panel.offsetHeight) / 2); }
+  function centerPanel() { put(panel, pp, (P.innerWidth - panel.offsetWidth) / 2, (P.innerHeight - panel.offsetHeight) / 2); }
   function doResetStyle() {
     Object.assign(S.ui, { bg: 'gray', custom: '#f4f4f5', pw: null, ph: null, fs: null, fc: '', pf: '', panelTr: null });
     theme(); applySize(); keepInView(); save(); render(); toast('已重置面板样式');
@@ -2482,7 +2480,7 @@
     }
     else if (a === 'sbshrink') {
       const host = t.closest('[data-sbk],[data-g]'), g = host && S.g[host.dataset.sbk || host.dataset.g];
-      if (g) { const v = t.dataset.v === '' ? null : +t.dataset.v; g.sbShrink = (v == null || g.sbShrink === v) ? null : v; if (g.sbShrink != null) { g.sbSize = null; g.sbScale = null; } apply(); save(); render(); }
+      if (g) { g.sbShrink = null; apply(); save(); render(); }
     }
     else if (a === 'sbbold' || a === 'sbthin') {
       const g = S.g[S.scope === 'uc' ? ucSub : S.scope];
@@ -2540,7 +2538,7 @@
       const i = $(m[0]); if (i) { i.value = ''; i.focus(); } m[1]();
     }
     else if (a === 'rspanel') { S.ui.panel = null; centerPanel(); save(); toast('面板已复位'); }
-    else if (a === 'rsball') { try { btn.__fmForceEnd && btn.__fmForceEnd(); } catch (x) {} btn.classList.remove('fm-dragging'); S.ui.btn = null; placeBall(); save(); toast('悬浮球已复位'); }
+    else if (a === 'rsball') { S.ui.btn = null; placeBall(); save(); toast('悬浮球已复位'); }
     else if (a === 'ballborder') { S.ui.ballBorder = !S.ui.ballBorder; updBall(); save(); render(); }
     else if (a === 'ballbcrs') { S.ui.ballBorderColor = ''; theme(); save(); render(); }
     else if (a === 'balldcrs') { S.ui.ballDot = ''; theme(); save(); render(); }
@@ -2724,13 +2722,14 @@
     if (row && row.dataset.p && el.type === 'number') {
       const p = row.dataset.p, obj = objOf(row);
       if (el.value === '') obj[p] = null; else if (isFinite(+el.value)) obj[p] = +el.value; else return;
-      if (p === 'sbScale' && obj[p] != null && !(obj[p] > 0 && obj[p] <= 10)) obj[p] = null;
-      if (p === 'sbShrink' && obj[p] != null && !(obj[p] >= 1 && obj[p] <= 10)) obj[p] = null;
-      const SBX = ['sbSize', 'sbScale', 'sbShrink'];
-      if (SBX.includes(p) && obj[p] != null) {
-        for (const o2 of SBX) if (o2 !== p && obj[o2] != null) { obj[o2] = null; const i2 = row.parentElement && row.parentElement.querySelector(`.fm-p[data-p="${o2}"] input`); if (i2) i2.value = ''; }
+      if ((p === 'sbScale' || p === 'sbShrink') && obj[p] != null && !(obj[p] > 0 && obj[p] <= 10)) obj[p] = null;
+      if ((p === 'sbSize' || p === 'sbScale' || p === 'sbShrink') && obj[p] != null) {
+        for (const o2 of ['sbSize', 'sbScale', 'sbShrink']) {
+          if (o2 === p || obj[o2] == null) continue;
+          obj[o2] = null; const i2 = row.parentElement && row.parentElement.querySelector(`.fm-p[data-p="${o2}"] input`); if (i2) i2.value = '';
+        }
       }
-      if (SBX.includes(p)) SR.querySelectorAll('.fm-sbseg span').forEach(x => x.classList.toggle('on', +x.dataset.v === (x.dataset.act === 'sbshrink' ? obj.sbShrink : obj.sbScale)));
+      if (p === 'sbScale' || p === 'sbSize' || p === 'sbShrink') { const sg = SR.querySelector('.fm-sbseg'); if (sg) sg.querySelectorAll('span').forEach(x => x.classList.toggle('on', +x.dataset.v === obj.sbScale)); }
       applySoon(); saveSoon(); return;
     }
     const cc = el.closest('.fm-cc');
@@ -2799,7 +2798,6 @@
   /* ========== 位置 / 拖动（静止时用 left/top，避免文字发糊；拖动时用 transform） ========== */
   const pp = { x: 0, y: 0 }, bp = { x: 0, y: 0 };
   function put(el, o, x, y) {
-    if (el.classList.contains('fm-dragging')) { if (el.__fmDragging && el.__fmDragging()) return; el.classList.remove('fm-dragging'); }
     const w = el.offsetWidth || (el === btn ? uiVal('ballSize') : 0), h = el.offsetHeight || (el === btn ? uiVal('ballSize') : 0);
     o.x = Math.round(clamp(x, 4, Math.max(4, P.innerWidth - w - 4)));
     o.y = Math.round(clamp(y, 4, Math.max(4, P.innerHeight - h - 4)));
@@ -2823,112 +2821,47 @@
   }
   const keepBall = () => put(btn, bp, bp.x, bp.y);
 
-  /* zone: 0 不可拖；1 立即拖；2 长按后拖
-     重写要点：
-     1) 不再用 requestAnimationFrame 排队写位置（rAF 被浏览器在滚动/地址栏收放时挂起，会让面板"定在原地"），move 里直接写 left/top；
-     2) 按下后才在 document 上挂 move/up/cancel（捕获阶段），松手即摘掉，不依赖元素上的指针捕获，也不会漏掉抬起事件；
-     3) 任何收尾都幂等：滚动 / 视口变化 / 切后台 / 触点丢失 / 复位按钮都会走同一个 end()；
-     4) 视口变化或页面滚动后，强制把 left/top 重新写一遍并触发重排，避免 fixed 元素"显示位置"和"真实位置"错开 */
-  const dragOff = [];
-  const nudgers = [];
+  /* zone: 0 不可拖；1 立即拖；2 长按后拖 */
   function makeDrag(el, o, zone, onSave, onTap) {
     const mg = 4;
-    let down = false, drag = false, lp = false, timer = 0, sx = 0, sy = 0, ox = 0, oy = 0, w = 0, h = 0, vw = 0, vh = 0, nx = 0, ny = 0, pid = 0, lx = 0, ly = 0, cx = 0, cy = 0;
-    let lockPrev = null, attached = false;
-    const lock = on => {
-      try {
-        const els = [doc.documentElement, doc.body];
-        if (on && !lockPrev) { lockPrev = els.map(n => [n.style.getPropertyValue('overscroll-behavior'), n.style.getPropertyPriority('overscroll-behavior')]); els.forEach(n => n.style.setProperty('overscroll-behavior', 'none', 'important')); }
-        else if (!on && lockPrev) { els.forEach((n, i) => { const p = lockPrev[i]; if (p[0]) n.style.setProperty('overscroll-behavior', p[0], p[1]); else n.style.removeProperty('overscroll-behavior'); }); lockPrev = null; }
-      } catch (x) {}
-    };
-    const paint = (x, y) => { el.style.left = x + 'px'; el.style.top = y + 'px'; el.style.transform = ''; };
-    /* 把当前 o.x/o.y 重新写到样式并强制重排（视口/滚动变化后调用） */
-    const nudge = () => { if (drag) return; if (el.style.display === 'none') return; paint(o.x, o.y); void el.offsetWidth; };
-    nudgers.push(nudge);
-    const attach = () => {
-      if (attached) return; attached = true;
-      doc.addEventListener('pointermove', onMove, true);
-      doc.addEventListener('pointerup', onUp, true);
-      doc.addEventListener('pointercancel', onCancel, true);
-    };
-    const detach = () => {
-      if (!attached) return; attached = false;
-      doc.removeEventListener('pointermove', onMove, true);
-      doc.removeEventListener('pointerup', onUp, true);
-      doc.removeEventListener('pointercancel', onCancel, true);
-    };
-    const begin = () => { drag = true; lock(true); el.classList.add('fm-dragging'); try { el.setPointerCapture(pid); } catch (x) {} };
-    /* 统一收尾（幂等）：save=是否把当前位置作为结果保存，tap=是否当作一次点按 */
-    const end = (save, tap) => {
-      const was = drag, wasDown = down;
-      clearTimeout(timer); timer = 0; down = false; drag = false;
-      detach();
-      el.classList.remove('fm-dragging'); lock(false);
-      try { el.releasePointerCapture(pid); } catch (x) {}
-      if (was) {
-        paint(nx, ny); o.x = nx; o.y = ny;
-        if (save) { try { onSave({ x: nx, y: ny }); } catch (x) {} }
-        justDragged = true; later(() => { justDragged = false; }, 80);
-      } else { el.style.transform = ''; if (wasDown && tap && onTap) onTap(); }
-    };
-    el.__fmForceEnd = () => end(true, false);
-    el.__fmDragging = () => drag;
-    function onMove(e) {
-      if (!down || e.pointerId !== pid) return;
-      if (e.pointerType === 'mouse' && e.buttons === 0) { end(true, false); return; }
-      const dx = e.clientX - sx, dy = e.clientY - sy;
-      if (!drag) {
-        if (dx * dx + dy * dy < (lp ? 100 : 36)) return;
-        if (lp) { clearTimeout(timer); timer = 0; down = false; detach(); return; }
-        begin();
-      }
-      if (e.cancelable) e.preventDefault();
-      vw = P.innerWidth; vh = P.innerHeight; h = Math.min(el.offsetHeight || h, vh - 2 * mg); w = Math.min(el.offsetWidth || w, vw - 2 * mg);
-      /* 按"相邻两次触点的位移"累加：手指回头面板立刻回头，贴边夹紧也不会反向弹 */
-      cx = clamp(cx + (e.clientX - lx), mg, Math.max(mg, vw - w - mg)); cy = clamp(cy + (e.clientY - ly), mg, Math.max(mg, vh - h - mg)); lx = e.clientX; ly = e.clientY;
-      nx = Math.round(cx); ny = Math.round(cy);
-      paint(nx, ny);
-    }
-    function onUp(e) { if (down && e.pointerId === pid) end(true, !drag); }
-    function onCancel(e) { if (down && e.pointerId === pid) end(true, false); }
+    let down = false, drag = false, lp = false, timer = 0, sx = 0, sy = 0, ox = 0, oy = 0, w = 0, h = 0, vw = 0, vh = 0, nx = 0, ny = 0, raf = 0, pid = 0;
+    const begin = () => { drag = true; el.classList.add('fm-dragging'); try { el.setPointerCapture(pid); } catch (x) {} };
     el.addEventListener('pointerdown', e => {
-      if (e.button > 0) return;
-      /* 上一次手势没收尾（抬起事件丢了 / 面板重绘换掉了按下的元素 / 页面滚动打断）：先彻底收掉再开始新的 */
-      if (down || drag || el.classList.contains('fm-dragging')) end(drag, false);
-      el.style.transform = '';
+      if (e.button > 0 || down) return;
       const z = zone((e.composedPath && e.composedPath()[0]) || e.target); if (!z) return;
       down = true; drag = false; lp = z === 2; pid = e.pointerId; sx = e.clientX; sy = e.clientY; ox = o.x; oy = o.y;
       if (z === 1) { try { el.setPointerCapture(pid); } catch (x) {} }
-      { const rc = el.getBoundingClientRect(); if (isFinite(rc.left) && isFinite(rc.top) && rc.width) { ox = Math.round(rc.left); oy = Math.round(rc.top); o.x = ox; o.y = oy; } }
-      w = el.offsetWidth; h = el.offsetHeight; vw = P.innerWidth; vh = P.innerHeight; nx = ox; ny = oy; lx = sx; ly = sy; cx = ox; cy = oy;
-      attach();
+      w = el.offsetWidth; h = el.offsetHeight; vw = P.innerWidth; vh = P.innerHeight; nx = ox; ny = oy;
       if (lp) timer = P.setTimeout(() => { timer = 0; if (down && !drag) { begin(); try { P.navigator.vibrate && P.navigator.vibrate(8); } catch (x) {} } }, 380);
     });
-    /* 触摸兜底：所有手指都抬起 / 系统取消触摸时，无论指针事件有没有到，都收尾 */
-    const touchDone = e => { if (!e.touches || e.touches.length === 0) { if (down || drag) end(true, false); } };
-    doc.addEventListener('touchend', touchDone, true); doc.addEventListener('touchcancel', touchDone, true);
-    el.addEventListener('touchmove', e => { if ((drag || (down && !lp)) && e.cancelable) e.preventDefault(); }, { passive: false });
-    el.addEventListener('touchstart', e => {
-      if (!e.cancelable) return;
-      const t = (e.composedPath && e.composedPath()[0]) || e.target;
-      if (t && t.closest && !t.closest('button,input,textarea,select,a,[data-nodrag],.fm-mask') && zone(t) === 1) e.preventDefault();
-    }, { passive: false });
-    el.addEventListener('contextmenu', e => { if (down || drag) e.preventDefault(); });
-    el.addEventListener('lostpointercapture', () => { if (drag) end(true, false); });
-    /* 页面滚动 / 视口变化 / 切后台：正在拖动的当场收尾；没在拖动的重新写一遍位置并重排 */
-    const sys = () => { if (drag || down) end(true, false); nudge(); };
-    doc.addEventListener('scroll', sys, true);
-    P.addEventListener('blur', sys); P.addEventListener('pagehide', sys); doc.addEventListener('visibilitychange', sys);
-    const vv = P.visualViewport;
-    if (vv) { vv.addEventListener('resize', nudge); vv.addEventListener('scroll', nudge); }
-    dragOff.push(() => {
-      detach();
-      doc.removeEventListener('touchend', touchDone, true); doc.removeEventListener('touchcancel', touchDone, true);
-      doc.removeEventListener('scroll', sys, true);
-      P.removeEventListener('blur', sys); P.removeEventListener('pagehide', sys); doc.removeEventListener('visibilitychange', sys);
-      if (vv) { vv.removeEventListener('resize', nudge); vv.removeEventListener('scroll', nudge); }
+    el.addEventListener('pointermove', e => {
+      if (!down || e.pointerId !== pid) return;
+      const dx = e.clientX - sx, dy = e.clientY - sy;
+      if (!drag) {
+        if (dx * dx + dy * dy < (lp ? 100 : 36)) return;
+        if (lp) { clearTimeout(timer); timer = 0; down = false; return; }
+        begin();
+      }
+      nx = Math.round(clamp(ox + dx, mg, Math.max(mg, vw - w - mg))); ny = Math.round(clamp(oy + dy, mg, Math.max(mg, vh - h - mg)));
+      if (!raf) raf = P.requestAnimationFrame(() => { raf = 0; el.style.transform = `translate(${nx - ox}px,${ny - oy}px)`; });
     });
+    const finish = ok => {
+      if (!down) return; down = false; clearTimeout(timer); timer = 0;
+      if (raf) { P.cancelAnimationFrame(raf); raf = 0; }
+      el.classList.remove('fm-dragging');
+      try { el.releasePointerCapture(pid); } catch (x) {}
+      if (drag) {
+        drag = false;
+        el.style.left = nx + 'px'; el.style.top = ny + 'px'; el.style.transform = '';
+        const r = { x: nx, y: ny };
+        o.x = nx; o.y = ny;
+        onSave(r); justDragged = true; later(() => { justDragged = false; }, 80);
+      } else if (ok && onTap) onTap();
+    };
+    el.addEventListener('pointerup', () => finish(true));
+    el.addEventListener('pointercancel', () => finish(false));
+    el.addEventListener('touchmove', e => { if (drag && e.cancelable) e.preventDefault(); }, { passive: false });
+    el.addEventListener('contextmenu', e => { if (down || drag) e.preventDefault(); });
   }
 
   /* 面板右下角：直接拖动即可拉伸 */
@@ -3031,7 +2964,6 @@
   const onResize = () => {
     keepBall(); if (S.eye) applySoon();
     if (panel.style.display === 'flex') { applySize(); put(panel, pp, pp.x, pp.y); }
-    try { nudgers.forEach(f => f()); } catch (x) {}
   };
   P.addEventListener('resize', onResize);
 
@@ -3237,7 +3169,6 @@
     try { if (schemeMq) { if (schemeMq.removeEventListener) schemeMq.removeEventListener('change', followKick); else if (schemeMq.removeListener) schemeMq.removeListener(followKick); } doc.removeEventListener('visibilitychange', onVisFollow); P.removeEventListener('pageshow', followKick); P.removeEventListener('focus', followKick); } catch (x) {}
     doc.removeEventListener('pointerdown', onOutDown, true); doc.removeEventListener('pointerup', onOutUp, true); doc.removeEventListener('pointercancel', onOutCancel, true);
     doc.removeEventListener('pointerup', onTap2, true);
-    try { dragOff.forEach(f => f()); } catch (x) {}
     doc.removeEventListener('dblclick', wake, true);
     ['fm-style', 'fm-style-top', 'fm-ui-style', 'fm-btn', 'fm-panel', 'fm-wand', 'fm-ext-settings', 'fm-ext-style'].forEach(id => { const n = doc.getElementById(id); if (n) n.remove(); });
     doc.querySelectorAll('[data-fm-font]').forEach(n => n.remove());
