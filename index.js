@@ -1600,8 +1600,9 @@
     const sbSizeH = `<div class="fm-prw fm-sbf" data-act="fold" data-k="sbSize"><span class="fm-pl">状态栏字号</span><span class="fp">${sumS}</span>${chv(FD.sbSize)}</div>`;
     const sbSizeB = FD.sbSize ? '' : sbp('sbSize', '字号', g.sbSize)
       + `<div class="fm-prw fm-p" data-g="${key}" data-p="sbScale"><span class="fm-pl">等比例放大</span><input type="number" inputmode="decimal" step="any" placeholder="倍数" value="${g.sbScale ?? ''}"><button class="fm-ib sm" data-act="sbscale" data-v="">${IC.reset}</button></div>`
-      + `<div class="fm-seg fm-sbseg" data-sbk="${key}">${[1.1, 1.2, 1.5, 2].map(v => `<span data-act="sbscale" data-v="${v}" class="${g.sbScale === v ? 'on' : ''}">×${v}</span>`).join('')}</div>`
-      + `<div class="fm-prw fm-p" data-g="${key}" data-p="sbShrink"><span class="fm-pl">等比例缩小</span><input type="number" inputmode="decimal" step="any" placeholder="倍数" value="${g.sbShrink ?? ''}"><button class="fm-ib sm" data-act="sbshrink" data-v="">${IC.reset}</button></div>`;
+      + `<div class="fm-seg fm-sbseg" data-sbk="${key}" data-sbt="scale">${[1.1, 1.2, 1.5, 2].map(v => `<span data-act="sbscale" data-v="${v}" class="${g.sbScale === v ? 'on' : ''}">×${v}</span>`).join('')}</div>`
+      + `<div class="fm-prw fm-p" data-g="${key}" data-p="sbShrink"><span class="fm-pl">等比例缩小</span><input type="number" inputmode="decimal" step="any" placeholder="倍数" value="${g.sbShrink ?? ''}"><button class="fm-ib sm" data-act="sbshrink" data-v="">${IC.reset}</button></div>`
+      + `<div class="fm-seg fm-sbseg" data-sbk="${key}" data-sbt="shrink">${[1.1, 1.2, 1.5, 2].map(v => `<span data-act="sbshrink" data-v="${v}" class="${g.sbShrink === v ? 'on' : ''}">÷${v}</span>`).join('')}</div>`;
     const sbWeightH = `<div class="fm-prw fm-sbf" data-act="fold" data-k="sbWeight"><span class="fm-pl">状态栏粗细</span><span class="fp">${sumW}</span>${chv(FD.sbWeight)}</div>`;
     const sbWeightB = FD.sbWeight ? '' : sbp('sbWeight', '粗细', g.sbWeight)
       + `<div class="fm-prw"><span class="fm-pl">粗细增强</span>${swH('sbbold', g.sbBold)}</div><div class="fm-prw"><span class="fm-pl">粗细减弱</span>${swH('sbthin', g.sbThin)}</div>`;
@@ -2480,7 +2481,7 @@
     }
     else if (a === 'sbshrink') {
       const host = t.closest('[data-sbk],[data-g]'), g = host && S.g[host.dataset.sbk || host.dataset.g];
-      if (g) { g.sbShrink = null; apply(); save(); render(); }
+      if (g) { const v = t.dataset.v === '' ? null : +t.dataset.v; g.sbShrink = (v == null || g.sbShrink === v) ? null : v; if (g.sbShrink != null) { g.sbSize = null; g.sbScale = null; } apply(); save(); render(); }
     }
     else if (a === 'sbbold' || a === 'sbthin') {
       const g = S.g[S.scope === 'uc' ? ucSub : S.scope];
@@ -2729,7 +2730,7 @@
           obj[o2] = null; const i2 = row.parentElement && row.parentElement.querySelector(`.fm-p[data-p="${o2}"] input`); if (i2) i2.value = '';
         }
       }
-      if (p === 'sbScale' || p === 'sbSize' || p === 'sbShrink') { const sg = SR.querySelector('.fm-sbseg'); if (sg) sg.querySelectorAll('span').forEach(x => x.classList.toggle('on', +x.dataset.v === obj.sbScale)); }
+      if (p === 'sbScale' || p === 'sbSize' || p === 'sbShrink') SR.querySelectorAll('.fm-sbseg').forEach(sg => sg.querySelectorAll('span').forEach(x => x.classList.toggle('on', +x.dataset.v === (sg.dataset.sbt === 'shrink' ? obj.sbShrink : obj.sbScale))));
       applySoon(); saveSoon(); return;
     }
     const cc = el.closest('.fm-cc');
