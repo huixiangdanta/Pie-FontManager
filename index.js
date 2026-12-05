@@ -1166,7 +1166,6 @@
   #fm-btn.ndb i{border:0}
   #fm-btn.on i{background:var(--bon,#18181b)}
   #fm-panel{position:fixed;left:0;top:0;z-index:99999;display:none;flex-direction:column;width:330px;max-width:calc(100vw - 8px);background:var(--bg);color:var(--fg);border:1px solid var(--line);border-radius:18px;overflow:hidden;font-family:var(--pff,system-ui,-apple-system,sans-serif)!important;font-size:var(--fs,13px)!important;line-height:1.45!important;letter-spacing:normal!important;font-weight:400!important;text-align:left;font-style:normal!important;text-rendering:optimizeLegibility;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;filter:none;opacity:1;-webkit-text-stroke:0!important}
-  #fm-panel.fm-dragging{will-change:transform}
   #fm-panel,#fm-panel *{box-sizing:border-box;-webkit-tap-highlight-color:transparent;text-shadow:none!important;-webkit-text-stroke:0!important}
   #fm-panel [hidden]{display:none!important}
   #fm-panel svg{width:1.2em;height:1.2em;display:block;flex-shrink:0;pointer-events:none}
@@ -2829,8 +2828,16 @@
   function makeDrag(el, o, zone, onSave, onTap) {
     const mg = 4;
     let down = false, drag = false, lp = false, timer = 0, sx = 0, sy = 0, ox = 0, oy = 0, w = 0, h = 0, vw = 0, vh = 0, nx = 0, ny = 0, raf = 0, pid = 0, lx = 0, ly = 0, cx = 0, cy = 0;
-    const begin = () => { drag = true; el.classList.add('fm-dragging'); try { el.setPointerCapture(pid); } catch (x) {} };
-    const reset = () => { clearTimeout(timer); timer = 0; if (raf) { P.cancelAnimationFrame(raf); raf = 0; } if (drag) { el.classList.remove('fm-dragging'); try { el.releasePointerCapture(pid); } catch (x) {} el.style.transform = ''; } down = false; drag = false; };
+    let lockPrev = null;
+    const lock = on => {
+      try {
+        const els = [doc.documentElement, doc.body];
+        if (on && !lockPrev) { lockPrev = els.map(n => [n.style.getPropertyValue('overscroll-behavior'), n.style.getPropertyPriority('overscroll-behavior')]); els.forEach(n => n.style.setProperty('overscroll-behavior', 'none', 'important')); }
+        else if (!on && lockPrev) { els.forEach((n, i) => { const p = lockPrev[i]; if (p[0]) n.style.setProperty('overscroll-behavior', p[0], p[1]); else n.style.removeProperty('overscroll-behavior'); }); lockPrev = null; }
+      } catch (x) {}
+    };
+    const begin = () => { drag = true; lock(true); el.classList.add('fm-dragging'); try { el.setPointerCapture(pid); } catch (x) {} };
+    const reset = () => { clearTimeout(timer); timer = 0; if (raf) { P.cancelAnimationFrame(raf); raf = 0; } if (drag) { el.classList.remove('fm-dragging'); try { el.releasePointerCapture(pid); } catch (x) {} el.style.left = o.x + 'px'; el.style.top = o.y + 'px'; } el.style.transform = ''; lock(false); down = false; drag = false; };
     el.addEventListener('pointerdown', e => {
       if (e.button > 0) return;
       /* 上一次手势没收到抬起事件（比如面板重绘把按下的元素换掉了）：直接复位，别让后面的拖动全部失效 */
@@ -2855,12 +2862,12 @@
       /* 按“相邻两次触点的位移”累加：手指一回头面板立刻跟着回头，不会因为起点过期或贴边夹紧而出现反向弹 / 拖不动 */
       cx = clamp(cx + (e.clientX - lx), mg, Math.max(mg, vw - w - mg)); cy = clamp(cy + (e.clientY - ly), mg, Math.max(mg, vh - h - mg)); lx = e.clientX; ly = e.clientY;
       nx = Math.round(cx); ny = Math.round(cy);
-      if (!raf) raf = P.requestAnimationFrame(() => { raf = 0; el.style.transform = `translate(${nx - ox}px,${ny - oy}px)`; });
+      if (!raf) raf = P.requestAnimationFrame(() => { raf = 0; el.style.left = nx + 'px'; el.style.top = ny + 'px'; });
     });
     const finish = ok => {
       if (!down) return; down = false; clearTimeout(timer); timer = 0;
       if (raf) { P.cancelAnimationFrame(raf); raf = 0; }
-      el.classList.remove('fm-dragging');
+      el.classList.remove('fm-dragging'); lock(false);
       try { el.releasePointerCapture(pid); } catch (x) {}
       if (drag) {
         drag = false;
@@ -2877,6 +2884,11 @@
     doc.addEventListener('pointerup', gUp, true); doc.addEventListener('pointercancel', gUp, true);
     dragOff.push(() => { doc.removeEventListener('pointerup', gUp, true); doc.removeEventListener('pointercancel', gUp, true); });
     el.addEventListener('touchmove', e => { if ((drag || (down && !lp)) && e.cancelable) e.preventDefault(); }, { passive: false });
+    el.addEventListener('touchstart', e => {
+      if (!e.cancelable) return;
+      const t = (e.composedPath && e.composedPath()[0]) || e.target;
+      if (t && t.closest && !t.closest('button,input,textarea,select,a,[data-nodrag],.fm-mask') && zone(t) === 1) e.preventDefault();
+    }, { passive: false });
     el.addEventListener('contextmenu', e => { if (down || drag) e.preventDefault(); });
   }
 
