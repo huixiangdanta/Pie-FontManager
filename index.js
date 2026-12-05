@@ -2799,7 +2799,7 @@
   /* ========== 位置 / 拖动（静止时用 left/top，避免文字发糊；拖动时用 transform） ========== */
   const pp = { x: 0, y: 0 }, bp = { x: 0, y: 0 };
   function put(el, o, x, y) {
-    if (el.classList.contains('fm-dragging') && !(el.__fmForce)) { if (el.__fmDragging && el.__fmDragging()) return; el.classList.remove('fm-dragging'); }
+    if (el.classList.contains('fm-dragging')) { if (el.__fmDragging && el.__fmDragging()) return; el.classList.remove('fm-dragging'); }
     const w = el.offsetWidth || (el === btn ? uiVal('ballSize') : 0), h = el.offsetHeight || (el === btn ? uiVal('ballSize') : 0);
     o.x = Math.round(clamp(x, 4, Math.max(4, P.innerWidth - w - 4)));
     o.y = Math.round(clamp(y, 4, Math.max(4, P.innerHeight - h - 4)));
@@ -2823,12 +2823,18 @@
   }
   const keepBall = () => put(btn, bp, bp.x, bp.y);
 
-  /* zone: 0 不可拖；1 立即拖；2 长按后拖 */
+  /* zone: 0 不可拖；1 立即拖；2 长按后拖
+     重写要点：
+     1) 不再用 requestAnimationFrame 排队写位置（rAF 被浏览器在滚动/地址栏收放时挂起，会让面板"定在原地"），move 里直接写 left/top；
+     2) 按下后才在 document 上挂 move/up/cancel（捕获阶段），松手即摘掉，不依赖元素上的指针捕获，也不会漏掉抬起事件；
+     3) 任何收尾都幂等：滚动 / 视口变化 / 切后台 / 触点丢失 / 复位按钮都会走同一个 end()；
+     4) 视口变化或页面滚动后，强制把 left/top 重新写一遍并触发重排，避免 fixed 元素"显示位置"和"真实位置"错开 */
   const dragOff = [];
+  const nudgers = [];
   function makeDrag(el, o, zone, onSave, onTap) {
     const mg = 4;
-    let down = false, drag = false, lp = false, timer = 0, sx = 0, sy = 0, ox = 0, oy = 0, w = 0, h = 0, vw = 0, vh = 0, nx = 0, ny = 0, raf = 0, pid = 0, lx = 0, ly = 0, cx = 0, cy = 0;
-    let lockPrev = null;
+    let down = false, drag = false, lp = false, timer = 0, sx = 0, sy = 0, ox = 0, oy = 0, w = 0, h = 0, vw = 0, vh = 0, nx = 0, ny = 0, pid = 0, lx = 0, ly = 0, cx = 0, cy = 0;
+    let lockPrev = null, attached = false;
     const lock = on => {
       try {
         const els = [doc.documentElement, doc.body];
@@ -2836,55 +2842,72 @@
         else if (!on && lockPrev) { els.forEach((n, i) => { const p = lockPrev[i]; if (p[0]) n.style.setProperty('overscroll-behavior', p[0], p[1]); else n.style.removeProperty('overscroll-behavior'); }); lockPrev = null; }
       } catch (x) {}
     };
-    el.__fmDragging = () => drag;
+    const paint = (x, y) => { el.style.left = x + 'px'; el.style.top = y + 'px'; el.style.transform = ''; };
+    /* 把当前 o.x/o.y 重新写到样式并强制重排（视口/滚动变化后调用） */
+    const nudge = () => { if (drag) return; if (el.style.display === 'none') return; paint(o.x, o.y); void el.offsetWidth; };
+    nudgers.push(nudge);
+    const attach = () => {
+      if (attached) return; attached = true;
+      doc.addEventListener('pointermove', onMove, true);
+      doc.addEventListener('pointerup', onUp, true);
+      doc.addEventListener('pointercancel', onCancel, true);
+    };
+    const detach = () => {
+      if (!attached) return; attached = false;
+      doc.removeEventListener('pointermove', onMove, true);
+      doc.removeEventListener('pointerup', onUp, true);
+      doc.removeEventListener('pointercancel', onCancel, true);
+    };
     const begin = () => { drag = true; lock(true); el.classList.add('fm-dragging'); try { el.setPointerCapture(pid); } catch (x) {} };
-    const reset = () => { clearTimeout(timer); timer = 0; if (raf) { P.cancelAnimationFrame(raf); raf = 0; } if (drag) { el.classList.remove('fm-dragging'); try { el.releasePointerCapture(pid); } catch (x) {} el.style.left = o.x + 'px'; el.style.top = o.y + 'px'; } el.style.transform = ''; lock(false); down = false; drag = false; };
+    /* 统一收尾（幂等）：save=是否把当前位置作为结果保存，tap=是否当作一次点按 */
+    const end = (save, tap) => {
+      const was = drag, wasDown = down;
+      clearTimeout(timer); timer = 0; down = false; drag = false;
+      detach();
+      el.classList.remove('fm-dragging'); lock(false);
+      try { el.releasePointerCapture(pid); } catch (x) {}
+      if (was) {
+        paint(nx, ny); o.x = nx; o.y = ny;
+        if (save) { try { onSave({ x: nx, y: ny }); } catch (x) {} }
+        justDragged = true; later(() => { justDragged = false; }, 80);
+      } else { el.style.transform = ''; if (wasDown && tap && onTap) onTap(); }
+    };
+    el.__fmForceEnd = () => end(true, false);
+    el.__fmDragging = () => drag;
+    function onMove(e) {
+      if (!down || e.pointerId !== pid) return;
+      if (e.pointerType === 'mouse' && e.buttons === 0) { end(true, false); return; }
+      const dx = e.clientX - sx, dy = e.clientY - sy;
+      if (!drag) {
+        if (dx * dx + dy * dy < (lp ? 100 : 36)) return;
+        if (lp) { clearTimeout(timer); timer = 0; down = false; detach(); return; }
+        begin();
+      }
+      if (e.cancelable) e.preventDefault();
+      vw = P.innerWidth; vh = P.innerHeight; h = Math.min(el.offsetHeight || h, vh - 2 * mg); w = Math.min(el.offsetWidth || w, vw - 2 * mg);
+      /* 按"相邻两次触点的位移"累加：手指回头面板立刻回头，贴边夹紧也不会反向弹 */
+      cx = clamp(cx + (e.clientX - lx), mg, Math.max(mg, vw - w - mg)); cy = clamp(cy + (e.clientY - ly), mg, Math.max(mg, vh - h - mg)); lx = e.clientX; ly = e.clientY;
+      nx = Math.round(cx); ny = Math.round(cy);
+      paint(nx, ny);
+    }
+    function onUp(e) { if (down && e.pointerId === pid) end(true, !drag); }
+    function onCancel(e) { if (down && e.pointerId === pid) end(true, false); }
     el.addEventListener('pointerdown', e => {
       if (e.button > 0) return;
-      /* 上一次手势没收到抬起事件（比如面板重绘把按下的元素换掉了）：直接复位，别让后面的拖动全部失效 */
-      if (down || drag || el.classList.contains('fm-dragging')) { if (el.__fmForceEnd) el.__fmForceEnd(); else reset(); }
+      /* 上一次手势没收尾（抬起事件丢了 / 面板重绘换掉了按下的元素 / 页面滚动打断）：先彻底收掉再开始新的 */
+      if (down || drag || el.classList.contains('fm-dragging')) end(drag, false);
       el.style.transform = '';
       const z = zone((e.composedPath && e.composedPath()[0]) || e.target); if (!z) return;
       down = true; drag = false; lp = z === 2; pid = e.pointerId; sx = e.clientX; sy = e.clientY; ox = o.x; oy = o.y;
       if (z === 1) { try { el.setPointerCapture(pid); } catch (x) {} }
       { const rc = el.getBoundingClientRect(); if (isFinite(rc.left) && isFinite(rc.top) && rc.width) { ox = Math.round(rc.left); oy = Math.round(rc.top); o.x = ox; o.y = oy; } }
       w = el.offsetWidth; h = el.offsetHeight; vw = P.innerWidth; vh = P.innerHeight; nx = ox; ny = oy; lx = sx; ly = sy; cx = ox; cy = oy;
+      attach();
       if (lp) timer = P.setTimeout(() => { timer = 0; if (down && !drag) { begin(); try { P.navigator.vibrate && P.navigator.vibrate(8); } catch (x) {} } }, 380);
     });
-    el.addEventListener('pointermove', e => {
-      if (!down || e.pointerId !== pid) return;
-      if (e.pointerType === 'mouse' && e.buttons === 0) { finish(false); return; }
-      const dx = e.clientX - sx, dy = e.clientY - sy;
-      if (!drag) {
-        if (dx * dx + dy * dy < (lp ? 100 : 36)) return;
-        if (lp) { clearTimeout(timer); timer = 0; down = false; return; }
-        begin();
-      }
-      vw = P.innerWidth; vh = P.innerHeight; h = Math.min(el.offsetHeight || h, vh - 2 * mg); w = Math.min(el.offsetWidth || w, vw - 2 * mg);
-      /* 按“相邻两次触点的位移”累加：手指一回头面板立刻跟着回头，不会因为起点过期或贴边夹紧而出现反向弹 / 拖不动 */
-      cx = clamp(cx + (e.clientX - lx), mg, Math.max(mg, vw - w - mg)); cy = clamp(cy + (e.clientY - ly), mg, Math.max(mg, vh - h - mg)); lx = e.clientX; ly = e.clientY;
-      nx = Math.round(cx); ny = Math.round(cy);
-      if (!raf) raf = P.requestAnimationFrame(() => { raf = 0; el.style.left = nx + 'px'; el.style.top = ny + 'px'; });
-    });
-    const finish = ok => {
-      if (!down) return; down = false; clearTimeout(timer); timer = 0;
-      if (raf) { P.cancelAnimationFrame(raf); raf = 0; }
-      el.classList.remove('fm-dragging'); lock(false);
-      try { el.releasePointerCapture(pid); } catch (x) {}
-      if (drag) {
-        drag = false;
-        el.style.left = nx + 'px'; el.style.top = ny + 'px'; el.style.transform = '';
-        const r = { x: nx, y: ny };
-        o.x = nx; o.y = ny;
-        onSave(r); justDragged = true; later(() => { justDragged = false; }, 80);
-      } else if (ok && onTap) onTap();
-    };
-    el.addEventListener('pointerup', () => finish(true));
-    el.addEventListener('pointercancel', () => finish(false));
-    /* 兜底：手指在别处抬起 / 被系统打断，也要收尾，避免 down 一直为 true */
-    const gUp = e => { if (down && e.pointerId === pid) finish(e.type === 'pointerup' && !drag); };
-    doc.addEventListener('pointerup', gUp, true); doc.addEventListener('pointercancel', gUp, true);
-    dragOff.push(() => { doc.removeEventListener('pointerup', gUp, true); doc.removeEventListener('pointercancel', gUp, true); });
+    /* 触摸兜底：所有手指都抬起 / 系统取消触摸时，无论指针事件有没有到，都收尾 */
+    const touchDone = e => { if (!e.touches || e.touches.length === 0) { if (down || drag) end(true, false); } };
+    doc.addEventListener('touchend', touchDone, true); doc.addEventListener('touchcancel', touchDone, true);
     el.addEventListener('touchmove', e => { if ((drag || (down && !lp)) && e.cancelable) e.preventDefault(); }, { passive: false });
     el.addEventListener('touchstart', e => {
       if (!e.cancelable) return;
@@ -2892,27 +2915,20 @@
       if (t && t.closest && !t.closest('button,input,textarea,select,a,[data-nodrag],.fm-mask') && zone(t) === 1) e.preventDefault();
     }, { passive: false });
     el.addEventListener('contextmenu', e => { if (down || drag) e.preventDefault(); });
-    /* 强制收尾：页面滚动 / 视口变化 / 失去焦点 / 指针丢失 / 复位按钮，任何时候都能把卡住的拖动状态清掉 */
-    const force = () => {
-      if (down || drag || el.classList.contains('fm-dragging')) {
-        if (drag) { finish(false); }
-        else { reset(); }
-        el.classList.remove('fm-dragging'); lock(false); down = false; drag = false;
-      }
-    };
-    el.__fmForceEnd = force;
-    el.addEventListener('lostpointercapture', () => { if (drag) finish(false); });
-    el.addEventListener('touchend', e => { if (!e.touches || e.touches.length === 0) force(); }, { passive: true });
-    el.addEventListener('touchcancel', force, { passive: true });
-    /* 手指在页面其它地方滑动 / 页面滚动时，如果面板还以为自己在拖动，就立刻收尾 */
-    const strayEnd = e => { if (down || drag) { if (e && e.pointerId != null && e.pointerId === pid) return; force(); } };
-    doc.addEventListener('pointerdown', strayEnd, true);
-    doc.addEventListener('scroll', force, true);
-    P.addEventListener('blur', force);
-    P.addEventListener('pagehide', force);
-    doc.addEventListener('visibilitychange', force);
-    P.addEventListener('resize', force);
-    dragOff.push(() => { doc.removeEventListener('pointerdown', strayEnd, true); doc.removeEventListener('scroll', force, true); P.removeEventListener('blur', force); P.removeEventListener('pagehide', force); doc.removeEventListener('visibilitychange', force); P.removeEventListener('resize', force); });
+    el.addEventListener('lostpointercapture', () => { if (drag) end(true, false); });
+    /* 页面滚动 / 视口变化 / 切后台：正在拖动的当场收尾；没在拖动的重新写一遍位置并重排 */
+    const sys = () => { if (drag || down) end(true, false); nudge(); };
+    doc.addEventListener('scroll', sys, true);
+    P.addEventListener('blur', sys); P.addEventListener('pagehide', sys); doc.addEventListener('visibilitychange', sys);
+    const vv = P.visualViewport;
+    if (vv) { vv.addEventListener('resize', nudge); vv.addEventListener('scroll', nudge); }
+    dragOff.push(() => {
+      detach();
+      doc.removeEventListener('touchend', touchDone, true); doc.removeEventListener('touchcancel', touchDone, true);
+      doc.removeEventListener('scroll', sys, true);
+      P.removeEventListener('blur', sys); P.removeEventListener('pagehide', sys); doc.removeEventListener('visibilitychange', sys);
+      if (vv) { vv.removeEventListener('resize', nudge); vv.removeEventListener('scroll', nudge); }
+    });
   }
 
   /* 面板右下角：直接拖动即可拉伸 */
@@ -3015,6 +3031,7 @@
   const onResize = () => {
     keepBall(); if (S.eye) applySoon();
     if (panel.style.display === 'flex') { applySize(); put(panel, pp, pp.x, pp.y); }
+    try { nudgers.forEach(f => f()); } catch (x) {}
   };
   P.addEventListener('resize', onResize);
 
