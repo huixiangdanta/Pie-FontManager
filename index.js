@@ -66,7 +66,7 @@
   const CKEYS = CITEMS.map(c => c[0]);
   const STYLE_ITEMS = CITEMS.filter(c => c[0] !== 'text');
   const STYLE_KEYS = STYLE_ITEMS.map(c => c[0]);
-  const newGroup = () => ({ family: '', size: null, lineHeight: null, para: null, ls: null, weight: null, bold: false, thin: false, sys: false, sbar: false, numSys: true, sbSize: null, sbWeight: null, lang: {} });
+  const newGroup = () => ({ family: '', size: null, lineHeight: null, para: null, ls: null, weight: null, bold: false, thin: false, sys: false, sbar: false, numSys: true, sbSize: null, sbWeight: null, sbFamily: '', sbColor: '', lang: {} });
   const newFx = () => ({ line: '', lineColor: '', lpos: '', lth: null, loff: null, lround: '', lrad: null, mark: '', markColor: '', grad: '', markColor2: '', round: '', rad: null, mwrap: false });
   const newCx = () => ({ family: '', size: null, weight: null, bold: false, thin: false });
   const UD = { fs: 13, pw: 330, ph: 520, ballTr: 0, ballSize: 44, ballIconSize: 50, panelTr: 0 };
@@ -248,7 +248,7 @@
     if (s.pv.src !== 'auto' && !TCODE[s.pv.src]) s.pv.src = 'auto';
     if (!TCODE[s.pv.tgt]) s.pv.tgt = 'en';
     if (typeof s.pv.custom !== 'string') s.pv.custom = '';
-    for (const k of GROUPS) { s.g[k].family = fixVal(s.g[k].family); s.g[k].bold = !!s.g[k].bold; s.g[k].thin = !!s.g[k].thin && !s.g[k].bold; s.g[k].sys = !!s.g[k].sys; s.g[k].sbar = !!s.g[k].sbar; s.g[k].numSys = s.g[k].numSys !== false; for (const p of ['sbSize', 'sbWeight']) { const v = s.g[k][p]; s.g[k][p] = (typeof v === 'number' && isFinite(v)) ? v : null; } }
+    for (const k of GROUPS) { s.g[k].family = fixVal(s.g[k].family); s.g[k].bold = !!s.g[k].bold; s.g[k].thin = !!s.g[k].thin && !s.g[k].bold; s.g[k].sys = !!s.g[k].sys; s.g[k].sbar = !!s.g[k].sbar; s.g[k].numSys = s.g[k].numSys !== false; for (const p of ['sbSize', 'sbWeight']) { const v = s.g[k][p]; s.g[k][p] = (typeof v === 'number' && isFinite(v)) ? v : null; } s.g[k].sbFamily = fixVal(s.g[k].sbFamily); s.g[k].sbColor = typeof s.g[k].sbColor === 'string' ? s.g[k].sbColor.trim() : ''; }
     for (const k of STYLE_KEYS) {
       const f = s.fx[k], pick = (v, arr) => arr.includes(v) ? v : '', num = v => (typeof v === 'number' && isFinite(v)) ? v : null;
       f.line = pick(f.line, ['', 'none', 'solid', 'double', 'wavy', 'dashed', 'ddash', 'dotted', 'ddot', 'dotmark', 'box', 'dbox']); f.lround = pick(f.lround, ['', 'sq', 'rd']); f.lrad = num(f.lrad); f.lpos = pick(f.lpos, ['', 'under', 'over', 'through', 'both']);
@@ -483,8 +483,8 @@
   }
   function usedIds() {
     const u = new Set(), add = v => { v = String(v || ''); if (v.startsWith('f:')) u.add(v.slice(2)); else if (v.startsWith('p:')) u.add('bi-' + v.slice(2)); };
-    try { const E = EF || S; GROUPS.forEach(k => add(E.g[k].family)); CKEYS.forEach(k => add(E.cx[k].family)); } catch (x) {}
-    try { GROUPS.forEach(k => add(S.g[k].family)); CKEYS.forEach(k => add(S.cx[k].family)); } catch (x) {}
+    try { const E = EF || S; GROUPS.forEach(k => add(E.g[k].sbFamily)); GROUPS.forEach(k => add(E.g[k].family)); CKEYS.forEach(k => add(E.cx[k].family)); } catch (x) {}
+    try { GROUPS.forEach(k => add(S.g[k].sbFamily)); GROUPS.forEach(k => add(S.g[k].family)); CKEYS.forEach(k => add(S.cx[k].family)); } catch (x) {}
     try { add(S.ui.pf); } catch (x) {}
     return u;
   }
@@ -671,6 +671,9 @@
   const FXDEF = '#e0e0e0';
   const NUMFACE = '@font-face{font-family:"FM-num";src:local("Helvetica Neue"),local("HelveticaNeue"),local("Roboto"),local("Arial"),local("Noto Sans"),local("Segoe UI");unicode-range:U+0030-0039}';
   const famN = g => { const l = gStack(g.lang), f = resolveFamily(g.family); return f && l ? l + ',' + f : f; };
+  /* 状态栏自选字体 / 颜色：填了才单独生效，不填就保持原样 */
+  const sbFamOf = k => { const f = resolveFamily(((EF || S).g[k] || {}).sbFamily), l = gStack((VALS[k] || {}).lang); return f && l ? l + ',' + f : f; };
+  const colOK = c => { try { return !!c && P.CSS.supports('color', c); } catch (e) { return false; } };
   const FXC = { line: 'lineColor', mark: 'markColor', mark2: 'markColor2' };
   const fxDecls = (k, f, top) => {
     const d = [], layers = [];
@@ -827,7 +830,7 @@
     if (ownS(G.user)) css += grp(uM, `${R} #chat .mes[is_user="true"] .mes_text`, { sbar: G.user.sbar, textBase: true });
     if (ownS(G.char)) css += grp(cM, `${R} #chat .mes:not([is_user="true"]) .mes_text`, { sbar: G.char.sbar, textBase: true });
     /* 状态栏自己的字号 / 粗细：默认不跟随，填了才单独生效 */
-    const sbs = (key, base) => { const g = G[key], d = []; if (g.sbSize != null) d.push(`font-size:${g.sbSize}px`); if (g.sbWeight != null) d.push(...weightDecls(g.sbWeight)); return d.length ? `${base} :is(${SBS})${X},${base} :is(${SBS}) :where(*)${X}{${wrap(d)}}\n` : ''; };
+    const sbs = (key, base) => { const g = G[key], d = []; { const sf = sbFamOf(key); if (sf) d.push(`font-family:${sf}`); } if (colOK(g.sbColor)) d.push(`color:${g.sbColor}`, '-webkit-text-fill-color:currentcolor'); if (g.sbSize != null) d.push(`font-size:${g.sbSize}px`); if (g.sbWeight != null) d.push(...weightDecls(g.sbWeight)); return d.length ? `${base} :is(${SBS})${X},${base} :is(${SBS}) :where(*)${X}{${wrap(d)}}\n` : ''; };
     css += sbs('global', `${R} body`) + sbs('chat', `${R} #chat`) + sbs('text', `${R} #chat .mes_text`) + sbs('user', `${R} #chat .mes[is_user="true"]`) + sbs('char', `${R} #chat .mes:not([is_user="true"])`);
     let C = EF.colors;
     if (S.colorFollow) { const A = autoColors(); if (A) { C = Object.assign({}, A); for (const k of CKEYS) if (EF.colors[k]) C[k] = EF.colors[k]; } }
@@ -910,9 +913,10 @@
     let key = ch[0], sbv = null;
     if (isSb(el)) {
       key = ch.find(k => g0[k].sbar);
-      const ks = ch.find(k => g0[k].sbSize != null), kw = ch.find(k => g0[k].sbWeight != null);
-      if (!key && !ks && !kw) return null;
+      const ks = ch.find(k => g0[k].sbSize != null), kw = ch.find(k => g0[k].sbWeight != null), kf = ch.find(k => g0[k].sbFamily), kc = ch.find(k => colOK(g0[k].sbColor));
+      if (!key && !ks && !kw && !kf && !kc) return null;
       sbv = {}; if (ks) sbv['font-size'] = g0[ks].sbSize + 'px'; if (kw) sbv['font-weight'] = String(g0[kw].sbWeight);
+      if (kf) { const sf = sbFamOf(kf); if (sf) sbv['font-family'] = sf; } if (kc) sbv['color'] = g0[kc].sbColor;
     }
     const v = {};
     if (key) {
@@ -1164,7 +1168,6 @@
   .fm-body{flex:1;min-height:0;overflow-y:auto;overflow-x:hidden;padding:0 .8em 2.6em;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;scrollbar-width:none;-ms-overflow-style:none}
   .fm-body::-webkit-scrollbar{display:none;width:0;height:0}
   .fm-rz{position:absolute;right:0;bottom:0;width:2.2em;height:2.2em;touch-action:none;z-index:5;cursor:nwse-resize}
-  #fm-panel.fm-resizing{outline:1px solid var(--act);outline-offset:-1px}
 
   .fm-seg{display:flex;border:1px solid var(--line);border-radius:11px;overflow:hidden;margin-bottom:.7em;background:var(--card)}
   .fm-seg span{flex:1;text-align:center;padding:.5em 0;cursor:pointer;color:var(--sub)}
@@ -1190,6 +1193,10 @@
   .fm-prw{display:flex;align-items:center;gap:.5em;padding:.5em 0;border-top:1px solid var(--line)}
   .fm-prw:first-child{border-top:0}
   .fm-prw .fm-pl{flex:1;min-width:0}
+  .fm-sbf{cursor:pointer}
+  .fm-sbf .fm-pl{flex:0 0 auto}
+  .fm-sbf .fp{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--sub);text-align:right}
+  .fm-sbf svg{color:var(--sub);flex-shrink:0}
   .fm-pl i{font-style:normal;font-size:.8em;color:var(--sub);margin-left:.35em}
   #fm-panel .fm-prw input[type=number]{width:5.2em;padding:.4em .3em;text-align:center;flex-shrink:0}
   #fm-panel .fm-mini{display:inline-flex;align-items:center;gap:.3em;padding:.32em .7em;border-radius:999px;font-size:.88em;background:transparent;color:var(--sub);flex-shrink:0;white-space:nowrap}
@@ -1211,8 +1218,8 @@
   .fm-dot input{position:absolute;left:-6px;top:-6px;width:calc(100% + 12px);height:calc(100% + 12px);opacity:0;cursor:pointer;border:0;padding:0}
   #fm-panel .fm-cc input[type=text]{width:5.6em;padding:0;border:0;background:transparent;border-radius:0;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:.95em}
 
-  .fm-links{display:flex;gap:.5em;margin-bottom:.7em;flex-wrap:wrap}
-  .fm-links a{display:flex;align-items:center;gap:.4em;padding:.45em .8em;border:1px solid var(--line);border-radius:999px;background:var(--card);color:var(--fg)!important;text-decoration:none;font-size:.92em}
+  .fm-links{display:flex;gap:.4em;margin-bottom:.7em;flex-wrap:wrap}
+  .fm-links a{display:flex;align-items:center;gap:.3em;padding:.45em .7em;white-space:nowrap;border:1px solid var(--line);border-radius:999px;background:var(--card);color:var(--fg)!important;text-decoration:none;font-size:.92em}
   .fm-links svg{width:1em!important;height:1em!important;color:var(--sub)}
   .fm-drop{display:flex;flex-direction:column;align-items:center;gap:.3em;padding:1.3em .5em;border:1.5px dashed var(--line);border-radius:12px;cursor:pointer;color:var(--fg);background:var(--fld);margin:.7em 0;text-align:center}
   .fm-drop svg{width:1.8em!important;height:1.8em!important;color:var(--fg)}
@@ -1551,6 +1558,8 @@
     const sw2 = `<div class="fm-card"><div class="fm-prw"><span class="fm-pl">恢复手机系统字体</span>${swH('gsys', g.sys)}</div><div class="fm-sub">开启后强制使用手机系统字体</div></div>
       <div class="fm-card"><div class="fm-prw"><span class="fm-pl">状态栏字体同步</span>${swH('gsbar', g.sbar)}</div><div class="fm-sub">开启后状态栏字体样式跟随修改</div>
       ${sbp('sbSize', '状态栏字号', g.sbSize)}${sbp('sbWeight', '状态栏粗细', g.sbWeight)}
+      <div class="fm-prw fm-sbf" data-act="pick" data-g="${key}" data-sb="1"><span class="fm-pl">状态栏字体</span><span class="fp" style="font-family:${fam1(g.sbFamily)}">${esc(g.sbFamily ? fontName(g.sbFamily) : '默认字体')}</span>${IC.chevR}</div>
+      <div class="fm-prw" data-sbc="${key}"><span class="fm-pl">状态栏字体颜色</span>${colorCtl(g.sbColor, '默认', '')}<button class="fm-ib sm" data-act="sbcrs">${IC.reset}</button></div>
       <div class="fm-prw"><input type="text" id="fm-sbsel" placeholder="自定义状态栏选择器（选填）" value="${esc(S.sbarSel)}" autocomplete="off" spellcheck="false"></div><div class="fm-sub">自动识别聊天里插入的 HTML 块；识别不准时，可在此填 CSS 选择器（各页共用）</div></div>`;
     const selH = selRow(`data-g="${key}"`, g.sys ? SYSV : g.family);
     const rstBar = `<div class="fm-sel fm-bar2 fm-rstc" data-act="greset"${S.scope === 'text' ? ' style="margin-bottom:.4em"' : ''}><span class="fl">${IC.reset}全部恢复默认</span></div>`;
@@ -1805,7 +1814,7 @@
       <div id="fm-blist">${blistHTML()}</div>
       <div class="fm-gh fold" data-act="fold" data-k="fontList"><span>我的字体 · ${S.fonts.length}</span>${S.ui.fold.fontList ? IC.chevR : IC.chevD}</div>
       ${S.ui.fold.fontList ? '' : `<div class="fm-tools" id="fm-tools">${toolsHTML()}</div><div id="fm-llist">${libList()}</div>`}`;
-    return `<div class="fm-links"><a href="https://fonts.zeoseven.com" target="_blank" rel="noopener">ZeoSeven${IC.ext}</a><a href="https://fonts.google.com" target="_blank" rel="noopener">Google Fonts${IC.ext}</a></div>
+    return `<div class="fm-links"><a href="https://fonts.zeoseven.com" target="_blank" rel="noopener">ZeoSeven${IC.ext}</a><a href="https://fonts.google.com" target="_blank" rel="noopener">Google Fonts${IC.ext}</a><a href="https://www.maoken.com" target="_blank" rel="noopener">Maoken${IC.ext}</a></div>
       <div class="fm-card pad">${seg(kinds, 'kind', impKind)}${form}<div class="fm-msg ${impType}">${esc(impMsg)}</div></div>
       <div class="fm-gh fold" data-act="fold" data-k="libMine"><span>字体 · ${visiblePresets().length + S.fonts.length}</span>${S.ui.fold.libMine ? IC.chevR : IC.chevD}</div>${mine}${recipeSec()}${themeSec()}`;
   }
@@ -2060,9 +2069,9 @@
     /* ----- 选择字体 ----- */
   const presetItems = () => visiblePresets().map(p => ({ val: 'p:' + p[0], name: p[1], css: preFam(p[0]) }));
   const mineItems = () => S.fonts.map(f => ({ val: 'f:' + f.id, name: f.name, css: resolveFamily('f:' + f.id), cat: f.cat || '' }));
-  const tgGet = t => t.t === 'l' ? ((S.g[t.g].lang || {})[t.k] || '') : t.t === 'b' ? (String(S.bind[t.k] || '').startsWith('font:') ? S.bind[t.k].slice(5) : '') : t.t === 'u' ? (S.ui[t.k] || '') : t.t === 'c' ? S.cx[t.k].family : S.g[t.k].family;
-  const tgSet = (t, v) => { if (t.t === 'l') { const L = S.g[t.g].lang || (S.g[t.g].lang = {}); if (v) L[t.k] = v; else delete L[t.k]; } else if (t.t === 'b') { if (v) S.bind[t.k] = 'font:' + v; else delete S.bind[t.k]; } else if (t.t === 'u') S.ui[t.k] = v; else if (t.t === 'c') S.cx[t.k].family = v; else S.g[t.k].family = v; };
-  const tgName = t => t.t === 'l' ? (GNAME[t.g] || '') + ' · ' + ((FLANGS.find(l => l[0] === t.k) || [])[1] || '') + '字体' : t.t === 'b' ? t.k : t.t === 'u' ? '面板字体' : t.t === 'c' ? ((CITEMS.find(c => c[0] === t.k) || [])[1] || '') : GNAME[t.k];
+  const tgGet = t => t.t === 'sb' ? (S.g[t.k].sbFamily || '') : t.t === 'l' ? ((S.g[t.g].lang || {})[t.k] || '') : t.t === 'b' ? (String(S.bind[t.k] || '').startsWith('font:') ? S.bind[t.k].slice(5) : '') : t.t === 'u' ? (S.ui[t.k] || '') : t.t === 'c' ? S.cx[t.k].family : S.g[t.k].family;
+  const tgSet = (t, v) => { if (t.t === 'sb') S.g[t.k].sbFamily = v; else if (t.t === 'l') { const L = S.g[t.g].lang || (S.g[t.g].lang = {}); if (v) L[t.k] = v; else delete L[t.k]; } else if (t.t === 'b') { if (v) S.bind[t.k] = 'font:' + v; else delete S.bind[t.k]; } else if (t.t === 'u') S.ui[t.k] = v; else if (t.t === 'c') S.cx[t.k].family = v; else S.g[t.k].family = v; };
+  const tgName = t => t.t === 'sb' ? '状态栏 · ' + (GNAME[t.k] || '') : t.t === 'l' ? (GNAME[t.g] || '') + ' · ' + ((FLANGS.find(l => l[0] === t.k) || [])[1] || '') + '字体' : t.t === 'b' ? t.k : t.t === 'u' ? '面板字体' : t.t === 'c' ? ((CITEMS.find(c => c[0] === t.k) || [])[1] || '') : GNAME[t.k];
   function fiHTML(it, isCur) {
     const open = S.pv.pAll || pvOpen.has(it.val);
     let eid = '';
@@ -2357,7 +2366,7 @@
     if (a === 'tab') { S.tab = t.dataset.v; pick = null; save(); render(true); }
     else if (a === 'scope') { S.scope = t.dataset.v; save(); render(true); }
     else if (a === 'ucsub') { ucSub = t.dataset.v; render(true); }
-    else if (a === 'pick') { pick = t.dataset.l ? { t: 'l', k: t.dataset.l, g: t.dataset.lg } : t.dataset.u ? { t: 'u', k: t.dataset.u } : t.dataset.c ? { t: 'c', k: t.dataset.c } : { t: 'g', k: t.dataset.g }; q = ''; pickRet = body.scrollTop; render(true); }
+    else if (a === 'pick') { pick = t.dataset.sb ? { t: 'sb', k: t.dataset.g } : t.dataset.l ? { t: 'l', k: t.dataset.l, g: t.dataset.lg } : t.dataset.u ? { t: 'u', k: t.dataset.u } : t.dataset.c ? { t: 'c', k: t.dataset.c } : { t: 'g', k: t.dataset.g }; q = ''; pickRet = body.scrollTop; render(true); }
     else if (a === 'pkback') { pick = null; render(); body.scrollTop = pickRet; }
     else if (a === 'pkreset') { tgSet(pick, ''); apply(); if (pick.t === 'u') theme(); save(); render(); toast('已恢复默认'); }
     else if (a === 'choose') {
@@ -2415,6 +2424,7 @@
     }
 
     /* 排版 / 颜色 */
+    else if (a === 'sbcrs') { const r = t.closest('[data-sbc]'); if (r) { S.g[r.dataset.sbc].sbColor = ''; apply(); save(); render(); } }
     else if (a === 'rs') { const r = t.closest('.fm-p'); objOf(r)[r.dataset.p] = null; r.querySelector('input').value = ''; apply(); save(); }
     else if (a === 'cgset') { const k = t.dataset.k, dir = t.dataset.v, g = gParse(S.colors[k]); S.colors[k] = dir ? gBuild(dir, g.dir ? g.c1 : GD1, g.dir ? g.c2 : GD2) : (g.dir ? (g.c1 === GD1 ? '' : g.c1) : g.c1); apply(); save(); render(); }
     else if (a === 'ccrs') { const k = t.closest('[data-c]').dataset.c; S.colors[k] = ''; apply(); save(); render(); }
@@ -2653,16 +2663,17 @@
     }
     const cc = el.closest('.fm-cc');
     if (cc) {
-      const cr = cc.closest('[data-fxk],[data-gc2],[data-c],[data-fc],[data-ballc],[data-ballb],[data-balld],[data-balldo],[data-balldb],[data-ballic]'); if (!cr) return;
+      const cr = cc.closest('[data-sbc],[data-fxk],[data-gc2],[data-c],[data-fc],[data-ballc],[data-ballb],[data-balld],[data-balldo],[data-balldb],[data-ballic]'); if (!cr) return;
       const dot = cc.querySelector('.fm-dot'), sw = cc.querySelector('input[type=color]'), hx = cc.querySelector('input.hx'); let v;
       if (el === sw) { v = sw.value; hx.value = v; }
       else {
         v = hx.value.trim();
-        if (v && !((cr.dataset.c || cr.dataset.fxk || cr.dataset.gc2) ? P.CSS.supports('color', v) : parseC(v))) return;
+        if (v && !((cr.dataset.c || cr.dataset.fxk || cr.dataset.gc2 || cr.dataset.sbc) ? P.CSS.supports('color', v) : parseC(v))) return;
         if (isHex6(v)) sw.value = v;
       }
       dot.classList.toggle('unset', !v); dot.style.background = v || '';
-      if (cr.dataset.fxk) { S.fx[cr.dataset.fx][FXC[cr.dataset.fxk]] = v; updPvColor(cr.dataset.fx); applySoon(); }
+      if (cr.dataset.sbc) { S.g[cr.dataset.sbc].sbColor = v; applySoon(); }
+      else if (cr.dataset.fxk) { S.fx[cr.dataset.fx][FXC[cr.dataset.fxk]] = v; updPvColor(cr.dataset.fx); applySoon(); }
       else if (cr.dataset.gc2) { const k2 = cr.dataset.gc2, g2 = gParse(S.colors[k2]); if (!v) { dot.classList.remove('unset'); dot.style.background = GD2; } if (g2.dir) S.colors[k2] = gBuild(g2.dir, g2.c1, v || GD2); updPvColor(k2); applySoon(); }
       else if (cr.dataset.c) { const k1 = cr.dataset.c, g1 = gParse(S.colors[k1]); if (g1.dir && !v) { dot.classList.remove('unset'); dot.style.background = GD1; } S.colors[k1] = g1.dir ? gBuild(g1.dir, v || GD1, g1.c2) : v; updPvColor(k1); applySoon(); }
       else if (cr.dataset.ballb) { S.ui.ballBorderColor = v; theme(); }
@@ -3051,9 +3062,28 @@
   const tryExt = () => { if (addExtEntry() || ++extTry > 30) return; extT = later(tryExt, 1000); };
   tryExt();
   tryWand(); watchChat();
+  /* 「跟随酒馆」的颜色：手机系统日夜间切换时美化会跟着变，这里立刻重新取色，不必再打开面板 */
+  const syncFollow = () => {
+    if (dead) return;
+    try {
+      let ch = false;
+      if (S.ui.ballFollow) { const c = ballCols(); if (btn.style.getPropertyValue('--bbg') !== c.bg || btn.style.getPropertyValue('--bfg') !== c.fg) ch = true; }
+      if (!ch && S.ui.bg === 'follow') { const v = themeVars(); if (panel.style.getPropertyValue('--bg') !== v.bg) ch = true; }
+      if (ch) theme();
+    } catch (x) {}
+  };
+  const followKick = () => { [0, 200, 600, 1200, 2500].forEach(ms => later(syncFollow, ms)); };
+  let schemeMq = null;
+  try { schemeMq = P.matchMedia('(prefers-color-scheme: dark)'); } catch (x) {}
+  if (schemeMq) { if (schemeMq.addEventListener) schemeMq.addEventListener('change', followKick); else if (schemeMq.addListener) schemeMq.addListener(followKick); }
+  const onVisFollow = () => { if (!doc.hidden) followKick(); };
+  doc.addEventListener('visibilitychange', onVisFollow);
+  P.addEventListener('pageshow', followKick);
+  P.addEventListener('focus', followKick);
   let lastTheme = curTheme();
   const themeT = P.setInterval(() => { try {
     if (doc.hidden) return;
+    syncFollow();
     const c = curTheme(); let rec = false;
     if (c && c !== S.lastTheme) { S.lastTheme = c; if (S.use && S.use.theme !== c) S.use = null; rec = true; save(); }
     if (c === lastTheme && !rec) return;
@@ -3065,6 +3095,7 @@
     dead = true;
     clearTimeout(applyT); clearTimeout(updT); clearTimeout(saveT); clearTimeout(toastT); clearTimeout(warmT); clearTimeout(wandT); clearTimeout(extT); clearInterval(themeT); clearInterval(ifrT); clearTimeout(inT); clearTimeout(ballTapT); try { mo && mo.disconnect(); } catch (x) {}
     P.removeEventListener('resize', onResize);
+    try { if (schemeMq) { if (schemeMq.removeEventListener) schemeMq.removeEventListener('change', followKick); else if (schemeMq.removeListener) schemeMq.removeListener(followKick); } doc.removeEventListener('visibilitychange', onVisFollow); P.removeEventListener('pageshow', followKick); P.removeEventListener('focus', followKick); } catch (x) {}
     doc.removeEventListener('pointerdown', onOutDown, true); doc.removeEventListener('pointerup', onOutUp, true); doc.removeEventListener('pointercancel', onOutCancel, true);
     doc.removeEventListener('pointerup', onTap2, true);
     doc.removeEventListener('dblclick', wake, true);
