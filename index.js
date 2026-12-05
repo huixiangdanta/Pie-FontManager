@@ -2386,7 +2386,7 @@
   }
 
   /* ========== 重置 ========== */
-  function centerPanel() { put(panel, pp, (P.innerWidth - panel.offsetWidth) / 2, (P.innerHeight - panel.offsetHeight) / 2); }
+  function centerPanel() { try { panel.__fmForceEnd && panel.__fmForceEnd(); } catch (x) {} panel.classList.remove('fm-dragging'); put(panel, pp, (P.innerWidth - panel.offsetWidth) / 2, (P.innerHeight - panel.offsetHeight) / 2); }
   function doResetStyle() {
     Object.assign(S.ui, { bg: 'gray', custom: '#f4f4f5', pw: null, ph: null, fs: null, fc: '', pf: '', panelTr: null });
     theme(); applySize(); keepInView(); save(); render(); toast('已重置面板样式');
@@ -2540,7 +2540,7 @@
       const i = $(m[0]); if (i) { i.value = ''; i.focus(); } m[1]();
     }
     else if (a === 'rspanel') { S.ui.panel = null; centerPanel(); save(); toast('面板已复位'); }
-    else if (a === 'rsball') { S.ui.btn = null; placeBall(); save(); toast('悬浮球已复位'); }
+    else if (a === 'rsball') { try { btn.__fmForceEnd && btn.__fmForceEnd(); } catch (x) {} btn.classList.remove('fm-dragging'); S.ui.btn = null; placeBall(); save(); toast('悬浮球已复位'); }
     else if (a === 'ballborder') { S.ui.ballBorder = !S.ui.ballBorder; updBall(); save(); render(); }
     else if (a === 'ballbcrs') { S.ui.ballBorderColor = ''; theme(); save(); render(); }
     else if (a === 'balldcrs') { S.ui.ballDot = ''; theme(); save(); render(); }
@@ -2799,7 +2799,7 @@
   /* ========== 位置 / 拖动（静止时用 left/top，避免文字发糊；拖动时用 transform） ========== */
   const pp = { x: 0, y: 0 }, bp = { x: 0, y: 0 };
   function put(el, o, x, y) {
-    if (el.classList.contains('fm-dragging')) return;
+    if (el.classList.contains('fm-dragging') && !(el.__fmForce)) { if (el.__fmDragging && el.__fmDragging()) return; el.classList.remove('fm-dragging'); }
     const w = el.offsetWidth || (el === btn ? uiVal('ballSize') : 0), h = el.offsetHeight || (el === btn ? uiVal('ballSize') : 0);
     o.x = Math.round(clamp(x, 4, Math.max(4, P.innerWidth - w - 4)));
     o.y = Math.round(clamp(y, 4, Math.max(4, P.innerHeight - h - 4)));
@@ -2836,12 +2836,13 @@
         else if (!on && lockPrev) { els.forEach((n, i) => { const p = lockPrev[i]; if (p[0]) n.style.setProperty('overscroll-behavior', p[0], p[1]); else n.style.removeProperty('overscroll-behavior'); }); lockPrev = null; }
       } catch (x) {}
     };
+    el.__fmDragging = () => drag;
     const begin = () => { drag = true; lock(true); el.classList.add('fm-dragging'); try { el.setPointerCapture(pid); } catch (x) {} };
     const reset = () => { clearTimeout(timer); timer = 0; if (raf) { P.cancelAnimationFrame(raf); raf = 0; } if (drag) { el.classList.remove('fm-dragging'); try { el.releasePointerCapture(pid); } catch (x) {} el.style.left = o.x + 'px'; el.style.top = o.y + 'px'; } el.style.transform = ''; lock(false); down = false; drag = false; };
     el.addEventListener('pointerdown', e => {
       if (e.button > 0) return;
       /* 上一次手势没收到抬起事件（比如面板重绘把按下的元素换掉了）：直接复位，别让后面的拖动全部失效 */
-      if (down) reset();
+      if (down || drag || el.classList.contains('fm-dragging')) { if (el.__fmForceEnd) el.__fmForceEnd(); else reset(); }
       el.style.transform = '';
       const z = zone((e.composedPath && e.composedPath()[0]) || e.target); if (!z) return;
       down = true; drag = false; lp = z === 2; pid = e.pointerId; sx = e.clientX; sy = e.clientY; ox = o.x; oy = o.y;
@@ -2852,6 +2853,7 @@
     });
     el.addEventListener('pointermove', e => {
       if (!down || e.pointerId !== pid) return;
+      if (e.pointerType === 'mouse' && e.buttons === 0) { finish(false); return; }
       const dx = e.clientX - sx, dy = e.clientY - sy;
       if (!drag) {
         if (dx * dx + dy * dy < (lp ? 100 : 36)) return;
@@ -2890,6 +2892,27 @@
       if (t && t.closest && !t.closest('button,input,textarea,select,a,[data-nodrag],.fm-mask') && zone(t) === 1) e.preventDefault();
     }, { passive: false });
     el.addEventListener('contextmenu', e => { if (down || drag) e.preventDefault(); });
+    /* 强制收尾：页面滚动 / 视口变化 / 失去焦点 / 指针丢失 / 复位按钮，任何时候都能把卡住的拖动状态清掉 */
+    const force = () => {
+      if (down || drag || el.classList.contains('fm-dragging')) {
+        if (drag) { finish(false); }
+        else { reset(); }
+        el.classList.remove('fm-dragging'); lock(false); down = false; drag = false;
+      }
+    };
+    el.__fmForceEnd = force;
+    el.addEventListener('lostpointercapture', () => { if (drag) finish(false); });
+    el.addEventListener('touchend', e => { if (!e.touches || e.touches.length === 0) force(); }, { passive: true });
+    el.addEventListener('touchcancel', force, { passive: true });
+    /* 手指在页面其它地方滑动 / 页面滚动时，如果面板还以为自己在拖动，就立刻收尾 */
+    const strayEnd = e => { if (down || drag) { if (e && e.pointerId != null && e.pointerId === pid) return; force(); } };
+    doc.addEventListener('pointerdown', strayEnd, true);
+    doc.addEventListener('scroll', force, true);
+    P.addEventListener('blur', force);
+    P.addEventListener('pagehide', force);
+    doc.addEventListener('visibilitychange', force);
+    P.addEventListener('resize', force);
+    dragOff.push(() => { doc.removeEventListener('pointerdown', strayEnd, true); doc.removeEventListener('scroll', force, true); P.removeEventListener('blur', force); P.removeEventListener('pagehide', force); doc.removeEventListener('visibilitychange', force); P.removeEventListener('resize', force); });
   }
 
   /* 面板右下角：直接拖动即可拉伸 */
