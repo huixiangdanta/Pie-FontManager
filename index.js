@@ -2828,18 +2828,19 @@
   const dragOff = [];
   function makeDrag(el, o, zone, onSave, onTap) {
     const mg = 4;
-    let down = false, drag = false, lp = false, timer = 0, sx = 0, sy = 0, ox = 0, oy = 0, w = 0, h = 0, vw = 0, vh = 0, nx = 0, ny = 0, raf = 0, pid = 0;
+    let down = false, drag = false, lp = false, timer = 0, sx = 0, sy = 0, ox = 0, oy = 0, w = 0, h = 0, vw = 0, vh = 0, nx = 0, ny = 0, raf = 0, pid = 0, lx = 0, ly = 0, cx = 0, cy = 0;
     const begin = () => { drag = true; el.classList.add('fm-dragging'); try { el.setPointerCapture(pid); } catch (x) {} };
     const reset = () => { clearTimeout(timer); timer = 0; if (raf) { P.cancelAnimationFrame(raf); raf = 0; } if (drag) { el.classList.remove('fm-dragging'); try { el.releasePointerCapture(pid); } catch (x) {} el.style.transform = ''; } down = false; drag = false; };
     el.addEventListener('pointerdown', e => {
       if (e.button > 0) return;
       /* 上一次手势没收到抬起事件（比如面板重绘把按下的元素换掉了）：直接复位，别让后面的拖动全部失效 */
       if (down) reset();
+      el.style.transform = '';
       const z = zone((e.composedPath && e.composedPath()[0]) || e.target); if (!z) return;
       down = true; drag = false; lp = z === 2; pid = e.pointerId; sx = e.clientX; sy = e.clientY; ox = o.x; oy = o.y;
       if (z === 1) { try { el.setPointerCapture(pid); } catch (x) {} }
       { const rc = el.getBoundingClientRect(); if (isFinite(rc.left) && isFinite(rc.top) && rc.width) { ox = Math.round(rc.left); oy = Math.round(rc.top); o.x = ox; o.y = oy; } }
-      w = el.offsetWidth; h = el.offsetHeight; vw = P.innerWidth; vh = P.innerHeight; nx = ox; ny = oy;
+      w = el.offsetWidth; h = el.offsetHeight; vw = P.innerWidth; vh = P.innerHeight; nx = ox; ny = oy; lx = sx; ly = sy; cx = ox; cy = oy;
       if (lp) timer = P.setTimeout(() => { timer = 0; if (down && !drag) { begin(); try { P.navigator.vibrate && P.navigator.vibrate(8); } catch (x) {} } }, 380);
     });
     el.addEventListener('pointermove', e => {
@@ -2851,7 +2852,9 @@
         begin();
       }
       vw = P.innerWidth; vh = P.innerHeight; h = Math.min(el.offsetHeight || h, vh - 2 * mg); w = Math.min(el.offsetWidth || w, vw - 2 * mg);
-      nx = Math.round(clamp(ox + dx, mg, Math.max(mg, vw - w - mg))); ny = Math.round(clamp(oy + dy, mg, Math.max(mg, vh - h - mg)));
+      /* 按“相邻两次触点的位移”累加：手指一回头面板立刻跟着回头，不会因为起点过期或贴边夹紧而出现反向弹 / 拖不动 */
+      cx = clamp(cx + (e.clientX - lx), mg, Math.max(mg, vw - w - mg)); cy = clamp(cy + (e.clientY - ly), mg, Math.max(mg, vh - h - mg)); lx = e.clientX; ly = e.clientY;
+      nx = Math.round(cx); ny = Math.round(cy);
       if (!raf) raf = P.requestAnimationFrame(() => { raf = 0; el.style.transform = `translate(${nx - ox}px,${ny - oy}px)`; });
     });
     const finish = ok => {
@@ -2873,7 +2876,7 @@
     const gUp = e => { if (down && e.pointerId === pid) finish(e.type === 'pointerup' && !drag); };
     doc.addEventListener('pointerup', gUp, true); doc.addEventListener('pointercancel', gUp, true);
     dragOff.push(() => { doc.removeEventListener('pointerup', gUp, true); doc.removeEventListener('pointercancel', gUp, true); });
-    el.addEventListener('touchmove', e => { if (drag && e.cancelable) e.preventDefault(); }, { passive: false });
+    el.addEventListener('touchmove', e => { if ((drag || (down && !lp)) && e.cancelable) e.preventDefault(); }, { passive: false });
     el.addEventListener('contextmenu', e => { if (down || drag) e.preventDefault(); });
   }
 
