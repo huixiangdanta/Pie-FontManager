@@ -798,7 +798,7 @@
         css += `${base} :where(${IT})${xb}{transform:none!important}\n`;
         if (o.textBase) css += `${R} #chat .mes${xb},${R} #chat .mes_block${xb}{filter:none!important;-webkit-filter:none!important}\n`;
       }
-      { const lw = o.famDesc ? wr : wr.concat(wd); if (lw.length) css += `${sel(base, LW, xb)}{${wrap(lw)}}\n`; }
+      { const lw = o.famDesc ? wr : wr.concat(wd); if (lw.length) css += `${sel(base, LW, xb + (o.famDesc ? ':not(:is(#extensions_settings,#extensions_settings2,#rm_extensions_block) *)' : ''))}{${wrap(lw)}}\n`; }
       const pd = [];
       if (fam) pd.push(`font-family:${fam}`);
       if (g.size != null && !o.famDesc) pd.push(`font-size:${g.size}px`);
@@ -827,9 +827,8 @@
       const nm = `${P} ${H}${X},${P} ${H} *:not(.menu_button):not(.menu_button *):not(input):not(select):not(textarea):not(button)${X},${P} :is(h1,h2,h3,h4,h5,h6)${X}`;
       const d = [];
       if (GM.size != null) d.push(`font-size:${GM.size}px`);
-      d.push('-webkit-text-stroke:0', 'text-shadow:none', 'font-variation-settings:normal', 'font-stretch:normal', 'font-synthesis:weight style');   /* 插件用描边 / 阴影 / 可变字重做出来的「粗细」一并清掉 */
-      d.push(...(GM.weight != null ? weightDecls(GM.weight) : ['font-weight:700']));
-      css += `${nm}{${wrap(d)}}\n`;
+      if (GM.weight != null) d.push(...weightDecls(GM.weight));
+      if (d.length)   css += `${nm}{${wrap(d)}}\n`;
     }
     css += grp(CH, `${R} #chat`, { sbar: G.chat.sbar });
     if (CH.size != null) css += `${R} #chat{--mainFontSize:${CH.size}px!important}\n`;
