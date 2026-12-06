@@ -821,6 +821,15 @@
     css += grp(GM, `${R} body`, { famDesc: GF, sbar: G.global.sbar });
     /* 全局字号：输入框 / 文本框 / 下拉框自带字号，不会继承 body，这里单独让世界书页面和选择框里的控件跟随 */
     if (GM.size != null) css += `${R} :is(#WorldInfo,#world_popup,.world_entry,.select2-container,.select2-dropdown) :is(input,textarea,select,.select2-selection__rendered,.select2-results__option,.select2-search__field)${X}{font-size:${GM.size}px!important}\n`;
+    /* 扩展页：每个插件的名称（抽屉标题）统一成同一字号、同一粗细。插件自己写死的字号 / 字重在这里被压过 */
+    if (GM.size != null || GM.weight != null) {
+      const P = `${R} :is(#extensions_settings,#extensions_settings2,#rm_extensions_block)`, H = ':is(.inline-drawer-header,.inline-drawer-toggle)';
+      const nm = `${P} ${H}${X},${P} ${H} :is(b,strong,span,div,label,small,h1,h2,h3,h4,h5,h6):not(.menu_button):not(.menu_button *)${X},${P} :is(h1,h2,h3,h4,h5,h6)${X}`;
+      const d = [];
+      if (GM.size != null) d.push(`font-size:${GM.size}px`);
+      d.push(...(GM.weight != null ? weightDecls(GM.weight) : ['font-weight:700']));
+      css += `${nm}{${wrap(d)}}\n`;
+    }
     css += grp(CH, `${R} #chat`, { sbar: G.chat.sbar });
     if (CH.size != null) css += `${R} #chat{--mainFontSize:${CH.size}px!important}\n`;
     const T = `${R} #chat .mes_text`;
