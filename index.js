@@ -666,6 +666,8 @@
      以及类名 / id 含 status、状态 的元素；还可以在「全局」页填自定义选择器 */
   const HAS = (() => { try { doc.querySelector(':has(a)'); return true; } catch (e) { return false; } })();
   const SBAR = '.mes_text > ' + (HAS ? ':not(:has(> p))' : '') + ':is(div,table,details,section,aside,article,center,fieldset,form,iframe,figure,header,footer,nav,main,dl)'
+    /* 纯文字的摘要 / 手记（没有 style、class、id，里面也没有 div、表格、图片等结构）按正文处理，跟随正文字体 */
+    + (HAS ? ':is([style],[class],[id],iframe,table,:has(:is(div,table,style,img,svg,iframe,pre,[style],[class])))' : '')
     + ',#chat iframe,#chat .TH-render,.mes_text [class*="status" i],.mes_text [id*="status" i],.mes_text [class*="状态"],.mes_text [id*="状态"],.mes_text [data-statusbar]';
   const sbarSel = () => { const x = (S.sbarSel || '').trim(); if (x) { try { doc.querySelector(x); return SBAR + ',' + x; } catch (e) {} } return SBAR; };
   let SBS = SBAR, NOSB = '';
