@@ -78,7 +78,7 @@
     cx: Object.fromEntries(CKEYS.map(k => [k, newCx()])),
     fonts: [], bfams: {}, bdel: [],
     pv: { lang: 'zh', custom: '', saved: [], pAll: false, src: 'auto', tgt: 'en' },
-    ui: DEFUI(), eye: false, live: false, colorFollow: false, cats: [], bind: {}, recipes: [], use: null, sbarSel: '', resetProps: '', lastTheme: undefined, fx: Object.fromEntries(STYLE_KEYS.map(k => [k, newFx()])),
+    ui: DEFUI(), eye: false, live: false, colorFollow: false, cats: [], bind: {}, recipes: [], use: null, sbarSel: '', extSel: '', resetProps: '', lastTheme: undefined, fx: Object.fromEntries(STYLE_KEYS.map(k => [k, newFx()])),
   });
 
   /* 内置字体：ZeoSeven 网络字体（安卓 / 苹果通用），用到或预览时才加载，字体名自动从样式表里读取并缓存 */
@@ -238,6 +238,7 @@
         }
         s.use = (o.use && typeof o.use === 'object' && o.use.id) ? { id: String(o.use.id), theme: String(o.use.theme || '') } : null;
         s.sbarSel = typeof o.sbarSel === 'string' ? o.sbarSel : '';
+        s.extSel = typeof o.extSel === 'string' ? o.extSel : '';
         s.bdel = Array.isArray(o.bdel) ? o.bdel.filter(k => PRE_MAP[k]) : []; s.lang = (o.lang && typeof o.lang === 'object') ? o.lang : {};
         s.bfams = {}; if (o.bfams && typeof o.bfams === 'object') for (const k of Object.keys(o.bfams)) if (PRE_MAP[k] && Array.isArray(o.bfams[k])) s.bfams[k] = o.bfams[k].filter(x => typeof x === 'string' && x).slice(0, 8);
         s.resetProps = typeof o.resetProps === 'string' ? o.resetProps : '';
@@ -611,7 +612,8 @@
   /* ========== 生成 CSS（高优先级，压过美化） ========== */
   const HI = Array.from({ length: 14 }, (_, i) => `:not(#fm-x${i})`).join('');
   const R = 'html[data-fm][data-fm][data-fm][data-fm]' + HI;
-  const X = ':not(#fm-panel *):not(#fm-btn):not(#fm-btn *):not(#fm-wand *):not([class*="fa-"]):not(.fa)';
+  /* 排除项合并成两条：自身（悬浮球 / 图标 / 其他插件面板根）和祖先（本脚本界面 / 其他插件面板）。其他插件面板由脚本打上 data-fm-ext 标记 */
+  const X = ':not(:is(#fm-btn,[data-fm-ext],[class*="fa-"],.fa)):not(:is(#fm-panel,#fm-btn,#fm-wand,[data-fm-ext]) *)';
   const XB = X;
   const X2 = X + ':not(code):not(pre)';
   const CEL = { em: ['em', 'i'], strong: ['b', 'strong'], quote: ['q'], blockquote: ['blockquote'], u: ['u'], del: ['del', 's', 'strike'], code: [':not(pre)>code'] };
@@ -819,7 +821,8 @@
     LU = new Map(); LGACT = new Set();
     for (const k of GROUPS) { const L = EF.g[k] && EF.g[k].lang; if (L) for (const l of FLANGS) if (l[3] === 'm' && L[l[0]] && langEntry(L[l[0]])) LGACT.add(l[0]); }
     { const sg = [...LGACT].sort().join(); if (sg !== lgSigK) { lgSigK = sg; lgGen++; } }
-    SBS = sbarSel(); NOSB = `:not(:is(${SBS})):not(:is(${SBS}) *)`;
+    /* 状态栏改用标记 data-fm-sbm 排除：样式里不再放 :has()（每个元素都做一遍 :has 判断是卡顿的主因），识别仍用 SBS，由脚本打标记 */
+    SBS = sbarSel(); NOSB = ':not([data-fm-sbm]):not([data-fm-sbm] *)';
     if (!S.enabled) return '';
     const LS = 'div,span,p,li,a,em,i,q,u,s,del,blockquote,b,strong,small,pre,code,td,th,label,dd,dt,summary,font,mark,figcaption,ul,ol,section,article,center,.name_text,.mesIDDisplay,.timestamp,.mes_timer,.tokenCounterDisplay,.swipes-counter';
     const LW = 'div,span,p,li,a,em,i,q,u,s,del,blockquote,small,pre,code,td,th,label,dd,dt,summary,button,input,textarea,select,option,font,mark,figcaption,ul,ol,section,article,center,.name_text,.mesIDDisplay,.timestamp,.mes_timer,.tokenCounterDisplay,.swipes-counter';
@@ -896,8 +899,6 @@
       if (GM.size != null) d.push(`font-size:${GM.size}px`);
       if (GM.weight != null) d.push(...weightDecls(GM.weight));
       if (d.length)   css += `${nm}{${wrap(d)}}\n`;
-      /* 展开后的面板内容：字号统一成全局字号（插件自己写死的字号被压过；图标不受影响） */
-      if (GM.size != null) css += `${P} .inline-drawer-content${X},${P} .inline-drawer-content *${X}{font-size:${GM.size}px!important}\n`;
     }
     css += grp(CH, `${R} #chat`, { sbar: G.chat.sbar });
     if (CH.size != null) css += `${R} #chat{--mainFontSize:${CH.size}px!important}\n`;
@@ -919,7 +920,7 @@
       if (pv(G.user) != null) css += emit(`${R} #chat .mes[is_user="true"] .mes_text`, pv(G.user));
       if (pv(G.char) != null) css += emit(`${R} #chat .mes:not([is_user="true"]) .mes_text`, pv(G.char)); }
     /* 状态栏自己的字号 / 粗细：默认不跟随，填了才单独生效 */
-    const sbs = (key, base) => { const g = G[key], d = []; { const sf = sbFamOf(key); if (sf) d.push(`font-family:${sf}`); } if (colOK(g.sbColor)) d.push(`color:${g.sbColor}`, '-webkit-text-fill-color:currentcolor'); if (g.sbSize != null) d.push(`font-size:${g.sbSize}px`); if (g.sbWeight != null) d.push(...weightDecls(g.sbWeight)); d.push(...boostDecls({ weight: g.sbWeight, bold: g.sbBold, thin: g.sbThin }, thinC)); return d.length ? `${base} :is(${SBS})${X},${base} :is(${SBS}) :where(*)${X}{${wrap(d)}}\n` : ''; };
+    const sbs = (key, base) => { const g = G[key], d = []; { const sf = sbFamOf(key); if (sf) d.push(`font-family:${sf}`); } if (colOK(g.sbColor)) d.push(`color:${g.sbColor}`, '-webkit-text-fill-color:currentcolor'); if (g.sbSize != null) d.push(`font-size:${g.sbSize}px`); if (g.sbWeight != null) d.push(...weightDecls(g.sbWeight)); d.push(...boostDecls({ weight: g.sbWeight, bold: g.sbBold, thin: g.sbThin }, thinC)); return d.length ? `${base} [data-fm-sbm]${X},${base} [data-fm-sbm] :where(*)${X}{${wrap(d)}}\n` : ''; };
     css += sbs('global', `${R} body`) + sbs('chat', `${R} #chat`) + sbs('text', `${R} #chat .mes_text`) + sbs('user', `${R} #chat .mes[is_user="true"]`) + sbs('char', `${R} #chat .mes:not([is_user="true"])`);
     let C = EF.colors;
     if (S.colorFollow) { const A = autoColors(); if (A) { C = Object.assign({}, A); for (const k of CKEYS) if (EF.colors[k]) C[k] = EF.colors[k]; } }
@@ -968,8 +969,84 @@
   const LAYER_OK = (() => { try { return typeof P.CSSLayerBlockRule !== 'undefined'; } catch (e) { return false; } })();
   let lastTop = null;
   let ifrGen = 0;
+
+  /* ========== 标记：状态栏（data-fm-sbm）与其他插件面板（data-fm-ext） ==========
+     样式里只用属性选择器排除它们，不再在每个元素上做 :has() / 长选择器判断，开全局字体时才不会卡 */
+  const EXT_IN = '#extensions_settings .inline-drawer-content,#extensions_settings2 .inline-drawer-content,#rm_extensions_block .inline-drawer-content';
+  /* 酒馆自己会临时挂到 body 上的东西（弹窗、提示、下拉框等），不当作插件面板 */
+  const CORE_DYN = '.popup,dialog,.toast,#toast-container,.select2-container,.select2-dropdown,.tooltip,.zoomed_avatar_container,.draggable,[class^="ui-"],[class*=" ui-"],[id*="popup"],[id*="toast"]';
+  const NOT_PANEL = new Set(['SCRIPT', 'STYLE', 'LINK', 'META', 'TEMPLATE', 'NOSCRIPT', 'BR', 'IFRAME']);
+  const INITB = new Set(doc.body ? [...doc.body.children] : []);
+  let EXTCS = '', mkSig = '';
+  const extSelOK = () => { const x = (S.extSel || '').trim(); if (!x) return ''; try { doc.querySelector(x); return x; } catch (e) { return ''; } };
+  const extBodyOk = n => { try { return n.nodeType === 1 && !INITB.has(n) && !NOT_PANEL.has(n.tagName) && !/^fm-/.test(n.id || '') && !n.matches(CORE_DYN); } catch (e) { return false; } };
+  function mkSb(n) {
+    try { if (n.matches(SBS)) n.setAttribute('data-fm-sbm', '1'); n.querySelectorAll(SBS).forEach(e => e.setAttribute('data-fm-sbm', '1')); } catch (e) {}
+  }
+  function mkExt(n, atBody) {
+    try {
+      if (atBody && extBodyOk(n)) n.setAttribute('data-fm-ext', '1');
+      if (n.matches(EXT_IN)) n.setAttribute('data-fm-ext', '1');
+      n.querySelectorAll(EXT_IN).forEach(e => e.setAttribute('data-fm-ext', '1'));
+      if (EXTCS) { if (n.matches(EXTCS)) n.setAttribute('data-fm-ext', '1'); n.querySelectorAll(EXTCS).forEach(e => e.setAttribute('data-fm-ext', '1')); }
+    } catch (e) {}
+  }
+  /* 整页重新对一遍：多出来的补上，不再符合的去掉 */
+  function sbMarkAll() {
+    if (!S.enabled) { doc.querySelectorAll('[data-fm-sbm]').forEach(e => e.removeAttribute('data-fm-sbm')); return; }
+    let all; try { all = new Set(doc.querySelectorAll(SBS)); } catch (e) { return; }
+    doc.querySelectorAll('[data-fm-sbm]').forEach(e => { if (!all.has(e)) e.removeAttribute('data-fm-sbm'); });
+    all.forEach(e => { if (!e.hasAttribute('data-fm-sbm')) e.setAttribute('data-fm-sbm', '1'); });
+  }
+  function extMarkAll() {
+    EXTCS = extSelOK();
+    if (!S.enabled) { doc.querySelectorAll('[data-fm-ext]').forEach(e => e.removeAttribute('data-fm-ext')); return; }
+    const want = new Set();
+    try { doc.querySelectorAll(EXT_IN).forEach(e => want.add(e)); } catch (e) {}
+    if (EXTCS) { try { doc.querySelectorAll(EXTCS).forEach(e => want.add(e)); } catch (e) {} }
+    if (doc.body) for (const e of doc.body.children) if (extBodyOk(e)) want.add(e);
+    doc.querySelectorAll('[data-fm-ext]').forEach(e => { if (!want.has(e)) e.removeAttribute('data-fm-ext'); });
+    want.forEach(e => { if (!e.hasAttribute('data-fm-ext')) e.setAttribute('data-fm-ext', '1'); });
+  }
+  function markAll(force) {
+    const sig = (S.enabled ? 1 : 0) + '|' + SBS + '|' + (S.extSel || '');
+    if (!force && sig === mkSig) return;
+    mkSig = sig; sbMarkAll(); extMarkAll();
+  }
+
+  /* 读「原本样式」要临时关掉本脚本的样式表（会让整页重算一次）。同一轮里多处要读时合并成一次开关 */
+  let offN = 0, offHold = false, offPend = false;
+  function sheetsOff() { if (offN++ === 0) { if (offPend) offPend = false; else { styleEl.disabled = true; topEl.disabled = true; } } }
+  function sheetsOn() { if (offN > 0 && --offN === 0) { if (offHold) offPend = true; else { styleEl.disabled = false; topEl.disabled = false; } } }
+  function sheetsFlush() { offHold = false; if (offN === 0 && offPend) { offPend = false; styleEl.disabled = false; topEl.disabled = false; } }
+
+  /* 其他插件面板：把它「本来的」字体 / 字号等固定在面板根元素上，全局样式改了 body 的字体 / 字号变量也不会影响它 */
+  const EP = ['font-family', 'font-size', 'font-weight', 'line-height', 'letter-spacing', '--mainFontSize', '--mainFontFamily'];
+  let epTheme = null, epRe = 0;
+  function extUnpin() {
+    doc.querySelectorAll('[data-fm-ep]').forEach(e => { const l = e.getAttribute('data-fm-ep'); if (l && l !== '-') l.split(',').forEach(p => e.style.removeProperty(p)); e.removeAttribute('data-fm-ep'); });
+  }
+  function extFix() {
+    if (!S.enabled) { if (epTheme !== null) { extUnpin(); epTheme = null; } return; }
+    const th = curTheme();
+    if (epTheme !== null && epTheme !== th) { extUnpin(); epRe = Date.now() + 1500; later(() => { try { inSoon(); } catch (e) {} }, 1600); }
+    else if (epRe && Date.now() > epRe) { epRe = 0; extUnpin(); }
+    epTheme = th;
+    const todo = [...doc.querySelectorAll('[data-fm-ext]:not([data-fm-ep])')];
+    if (!todo.length) return;
+    const vals = [];
+    sheetsOff();
+    try { for (const e of todo) { const cs = P.getComputedStyle(e); vals.push(EP.map(p => String(cs.getPropertyValue(p) || '').trim())); } }
+    finally { sheetsOn(); }
+    todo.forEach((e, i) => {
+      const set = [];
+      EP.forEach((p, j) => { const v = vals[i][j]; if (v && !e.style.getPropertyValue(p)) { e.style.setProperty(p, v); set.push(p); } });
+      e.setAttribute('data-fm-ep', set.length ? set.join(',') : '-');
+    });
+  }
   function apply() {
     const cssAll = buildCSS();
+    try { markAll(); } catch (x) {}
     try { ensureUsed(); } catch (x) {}
     try { ensureLang(); } catch (x) {}
     const top = '@layer fmtop;' + (cssAll ? `@layer fmtop{${cssAll}}` : '');
@@ -1014,7 +1091,7 @@
     if (el.closest && el.closest('#chat')) return ['chat', 'global'];
     return ['global'];
   };
-  const isSb = el => { try { return !!(el.closest && el.closest(SBS)); } catch (x) { return false; } };
+  const isSb = el => { try { return !!(el.closest && el.closest('[data-fm-sbm]')); } catch (x) { return false; } };
   const famFor = el => {
     const ch = chainOf(el);
     if (isSb(el)) { for (const k of ch) if ((EF || S).g[k].sbar) return FAMS[k] || ''; return ''; }
@@ -1059,7 +1136,7 @@
     } else list = doc.querySelectorAll(SEL);
     list.forEach(n => {
       try {
-        if (n.closest('#fm-panel,#fm-btn,#fm-wand') || n.hasAttribute('data-fm-tp')) return;
+        if (n.closest('#fm-panel,#fm-btn,#fm-wand,[data-fm-ext]') || n.hasAttribute('data-fm-tp')) return;
         let saved = {}; const raw = n.getAttribute('data-fm-ov');
         if (raw) { try { saved = JSON.parse(raw); } catch (x) {} if (!saved || typeof saved !== 'object') saved = {}; }
         const want = S.enabled ? valsFor(n) : null;
@@ -1126,7 +1203,7 @@
     if (sbDirty) { doc.querySelectorAll('[data-fm-sb]').forEach(e => { const l = e.getAttribute('data-fm-sb'); if (l && l !== '-') l.split(',').forEach(p => e.style.removeProperty(p)); e.removeAttribute('data-fm-sb'); }); sbDirty = false; }
     if (!S.enabled || !EF) return;
     let roots = [];
-    try { roots = [...doc.querySelectorAll(SBS)].filter(e => e.tagName !== 'IFRAME' && !e.hasAttribute('data-fm-sb') && !(e.parentElement && e.parentElement.closest(SBS)) && !e.closest('#fm-panel')); } catch (x) { return; }
+    try { roots = [...doc.querySelectorAll('[data-fm-sbm]')].filter(e => e.tagName !== 'IFRAME' && !e.hasAttribute('data-fm-sb') && !(e.parentElement && e.parentElement.closest('[data-fm-sbm]')) && !e.closest('#fm-panel')); } catch (x) { return; }
     const todo = [];
     for (const e of roots) {
       const ch = chainOf(e), key = ch[0], g = VALS[key];
@@ -1142,9 +1219,9 @@
     }
     if (!todo.length) return;
     const vals = [];
-    styleEl.disabled = true; topEl.disabled = true;
+    sheetsOff();
     try { for (const [e, props] of todo) { const cs = P.getComputedStyle(e); vals.push(props.map(p => cs.getPropertyValue(p))); } }
-    finally { styleEl.disabled = false; topEl.disabled = false; }
+    finally { sheetsOn(); }
     todo.forEach(([e, props], i) => { const set = []; props.forEach((p, j) => { if (!e.style.getPropertyValue(p) && vals[i][j]) { e.style.setProperty(p, vals[i][j]); set.push(p); } }); e.setAttribute('data-fm-sb', set.length ? set.join(',') : '-'); });
   }
 
@@ -1162,7 +1239,7 @@
     if (scDirty) { doc.querySelectorAll('[data-fm-sc]').forEach(scRestore); scGen++; scDirty = false; }
     if (!S.enabled || !EF || !GROUPS.some(k => EF.g[k].sbScale != null || EF.g[k].sbShrink != null)) return;
     let roots;
-    try { roots = [...doc.querySelectorAll(SBS)].filter(e => !SC_SKIP.has(e.tagName) && !(e.parentElement && e.parentElement.closest(SBS)) && !e.closest('#fm-panel')); } catch (x) { return; }
+    try { roots = [...doc.querySelectorAll('[data-fm-sbm]')].filter(e => !SC_SKIP.has(e.tagName) && !(e.parentElement && e.parentElement.closest('[data-fm-sbm]')) && !e.closest('#fm-panel')); } catch (x) { return; }
     for (const root of roots) {
       const g0 = EF.g, gk = chainOf(root).find(k => g0[k].sbScale != null || g0[k].sbShrink != null), k = gk ? (g0[gk].sbScale != null ? g0[gk].sbScale : 1 / g0[gk].sbShrink) : null;
       const all = root.getElementsByTagName('*'), sig = scGen + '|' + k + '|' + all.length;
@@ -1205,8 +1282,8 @@
     const targets = [...doc.querySelectorAll('#top-bar,#top-settings-holder,#top-settings-holder .drawer,#top-settings-holder .drawer-toggle,#top-settings-holder .drawer-icon')];
     const pv = panels.map(read);
     let tv = [];
-    styleEl.disabled = true; topEl.disabled = true;
-    try { tv = targets.map(read); } finally { styleEl.disabled = false; topEl.disabled = false; }
+    sheetsOff();
+    try { tv = targets.map(read); } finally { sheetsOn(); }
     const put = (el, v) => { if (v[0]) el.style.setProperty('font-size', v[0], 'important'); if (v[1]) el.style.setProperty('--mainFontSize', v[1], 'important'); el.setAttribute('data-fm-tp', '1'); };
     targets.forEach((el, i) => put(el, tv[i]));
     panels.forEach((el, i) => put(el, pv[i]));
@@ -1228,7 +1305,13 @@
     const roots = full ? null : [...inRoots];
     fullNext = false; inRoots.clear();
     const t0 = P.performance.now();
-    try { inlineFix(roots); } catch (x) {} try { lgFix(); } catch (x) {} try { sbFix(); } catch (x) {} try { sbScaleFix(); } catch (x) {} try { iframeFix(); } catch (x) {} try { topFix(); } catch (x) {}
+    try { inlineFix(roots); } catch (x) {} try { lgFix(); } catch (x) {}
+    if (full) { try { markAll(true); } catch (x) {} }
+    /* 需要读「原本样式」的几项放在一起，只关一次样式表 */
+    offHold = true;
+    try { try { sbFix(); } catch (x) {} try { extFix(); } catch (x) {} try { topFix(); } catch (x) {} }
+    finally { sheetsFlush(); }
+    try { sbScaleFix(); } catch (x) {} try { iframeFix(); } catch (x) {}
     inCost = P.performance.now() - t0; lastRun = Date.now();
   }
   function watchChat() {
@@ -1243,7 +1326,8 @@
             if (!m.addedNodes.length) continue;   /* 纯删除不需要处理 */
             if (mine(m.target)) continue;
             any = true;
-            for (const n of m.addedNodes) if (n.nodeType === 1) add.push(n);
+            const inChat = !!(m.target.closest && m.target.closest('#chat')), atBody = m.target === doc.body;
+            for (const n of m.addedNodes) if (n.nodeType === 1) { add.push(n); if (S.enabled) { mkSb(n); if (!inChat) mkExt(n, atBody); } }
             if (LGACT.size) { try { const mt = m.target.closest && m.target.closest('.mes_text'); if (mt) lgDirty.add(mt); } catch (x) {} }
           }
           if (any) inSoon(add);
@@ -1722,7 +1806,8 @@
       ${sbFont}
       ${sbSizeH}${sbSizeB}${sbWeightH}${sbWeightB}
       <div class="fm-prw" data-sbc="${key}"><span class="fm-pl">状态栏字体颜色</span>${colorCtl(g.sbColor, '默认', '')}<button class="fm-ib sm" data-act="sbcrs">${IC.reset}</button></div>
-      <div class="fm-prw"><input type="text" id="fm-sbsel" placeholder="自定义状态栏选择器（选填）" value="${esc(S.sbarSel)}" autocomplete="off" spellcheck="false"></div><div class="fm-sub">自动识别聊天里插入的 HTML 块；识别不准时，可在此填 CSS 选择器（各页共用）</div></div>`;
+      <div class="fm-prw"><input type="text" id="fm-sbsel" placeholder="自定义状态栏选择器（选填）" value="${esc(S.sbarSel)}" autocomplete="off" spellcheck="false"></div><div class="fm-sub">自动识别聊天里插入的 HTML 块；识别不准时，可在此填 CSS 选择器（各页共用）</div></div>
+      <div class="fm-card"><div class="fm-prw"><input type="text" id="fm-extsel" placeholder="不受影响的插件面板选择器（选填）" value="${esc(S.extSel)}" autocomplete="off" spellcheck="false"></div><div class="fm-sub">其他插件的面板默认不受字体样式影响；有漏网的，可填它的 CSS 选择器，多个用逗号隔开（各页共用）</div></div>`;
     const selH = selRow(`data-g="${key}"`, g.sys ? SYSV : g.family);
     const rstBar = `<div class="fm-sel fm-bar2 fm-rstc" data-act="greset"${S.scope === 'text' ? ' style="margin-bottom:.4em"' : ''}><span class="fl">${IC.reset}全部恢复默认</span></div>`;
     return ovBanner() + seg([['global', '全局'], ['chat', '聊天页'], ['text', '正文'], ['uc', '角色']], 'scope', S.scope) + sub + rstBar
@@ -2889,6 +2974,7 @@
     else if (el.id === 'fm-rname') recName = el.value;
     else if (el.id === 'fm-rp') { S.resetProps = el.value.trim(); liveApply(el); saveSoon(); }
     else if (el.id === 'fm-sbsel') { S.sbarSel = el.value.trim(); liveApply(el); saveSoon(); }
+    else if (el.id === 'fm-extsel') { S.extSel = el.value.trim(); liveApply(el); saveSoon(); }
     else if (el.id === 'fm-tq') { tq = el.value; const l = $('#fm-tlist'); if (l) l.innerHTML = themeListHTML(); }
     else if (el.id === 'fm-exq') { exq = el.value; const l = $('#fm-exl'); if (l) l.innerHTML = exListHTML(); }
     else if (el.id === 'fm-q') { q = el.value; $('#fm-flist').innerHTML = fontListHTML(); }
@@ -3303,6 +3389,7 @@
     doc.querySelectorAll('[data-fm-font]').forEach(n => n.remove());
     try { doc.querySelectorAll('[data-fm-sc]').forEach(scRestore); } catch (x) {}
     try { clearTimeout(tpT); tpClear(); } catch (x) {}
+    try { extUnpin(); doc.querySelectorAll('[data-fm-ext]').forEach(e => e.removeAttribute('data-fm-ext')); doc.querySelectorAll('[data-fm-sbm]').forEach(e => e.removeAttribute('data-fm-sbm')); } catch (x) {}
     faces.forEach(f => { try { doc.fonts.delete(f); } catch (x) {} });
     doc.documentElement.removeAttribute('data-fm');
     delete P.__fm_cleanup;
