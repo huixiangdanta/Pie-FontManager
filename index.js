@@ -67,7 +67,7 @@
   const STYLE_ITEMS = CITEMS.filter(c => c[0] !== 'text');
   const STYLE_KEYS = STYLE_ITEMS.map(c => c[0]);
   const newGroup = () => ({ family: '', size: null, lineHeight: null, para: null, ls: null, pad: null, weight: null, bold: false, thin: false, sys: false, sbar: false, numSys: true, sbSize: null, sbWeight: null, sbFamily: '', sbColor: '', sbScale: null, sbShrink: null, sbBold: false, sbThin: false, lang: {} });
-  const newFx = () => ({ line: '', lineColor: '', lpos: '', lth: null, loff: null, lround: '', lrad: null, mark: '', markColor: '', grad: '', markColor2: '', round: '', rad: null, mwrap: false, open: false });
+  const newFx = () => ({ line: '', lineColor: '', lpos: '', lth: null, loff: null, lbh: null, lpx: null, lround: '', lrad: null, mark: '', markColor: '', grad: '', markColor2: '', round: '', rad: null, mh: null, mpx: null, mwrap: false, open: false });
   const newCx = () => ({ family: '', size: null, weight: null, bold: false, thin: false });
   const UD = { fs: 13, pw: 330, ph: 520, ballTr: 0, ballSize: 44, ballIconSize: 50, panelTr: 0 };
   const DEFUI = () => ({ bg: 'gray', custom: '#f4f4f5', panel: null, btn: null, pw: null, ph: null, fs: null, fc: '', pf: '', ball: false, ballV: 2, v3: 1, ballHidden: false, ballColor: '', ballFollow: false, ballTr: null, ballSize: null, ballShape: 'circle', ballBorder: true, ballBorderColor: '', ballDot: '', ballDotOff: '', ballDotOn: false, ballDotBorder: true, ballDotBorderColor: '', ballIcon: 'star', ballIconSolid: false, panelTr: null, ballIconSize: null, ballIconColor: '', v5: 1, v6: 1, v7: 1, v8: 1, fold: { builtin: true, mine: false, libMine: false, libBuiltin: true, lang: false, pv: false, pvSaved: false, theme: false, recipe: false, fontList: false, ballShape: true, ballColorSec: true, ballSizeSec: true, ballTrSec: true, ballBorderSec: true, ballDotSec: true, ballIconSec: true, sbSize: true, sbWeight: true } });
@@ -249,11 +249,12 @@
     if (!TCODE[s.pv.tgt]) s.pv.tgt = 'en';
     if (typeof s.pv.custom !== 'string') s.pv.custom = '';
     for (const k of GROUPS) { s.g[k].family = fixVal(s.g[k].family); s.g[k].bold = !!s.g[k].bold; s.g[k].thin = !!s.g[k].thin && !s.g[k].bold; s.g[k].sys = !!s.g[k].sys; s.g[k].sbar = !!s.g[k].sbar; s.g[k].numSys = s.g[k].numSys !== false; for (const p of ['sbSize', 'sbWeight']) { const v = s.g[k][p]; s.g[k][p] = (typeof v === 'number' && isFinite(v)) ? v : null; } s.g[k].sbFamily = fixVal(s.g[k].sbFamily); s.g[k].sbColor = typeof s.g[k].sbColor === 'string' ? s.g[k].sbColor.trim() : ''; { const v = s.g[k].sbScale; s.g[k].sbScale = (typeof v === 'number' && isFinite(v) && v > 0 && v <= 10) ? v : null; } { const v = s.g[k].sbShrink; s.g[k].sbShrink = (typeof v === 'number' && isFinite(v) && v > 0 && v <= 10) ? v : null; } s.g[k].sbBold = !!s.g[k].sbBold; s.g[k].sbThin = !!s.g[k].sbThin && !s.g[k].sbBold; }
+    s.g.global.pad = null;
     for (const k of STYLE_KEYS) {
       const f = s.fx[k], pick = (v, arr) => arr.includes(v) ? v : '', num = v => (typeof v === 'number' && isFinite(v)) ? v : null;
       f.line = pick(f.line, ['', 'none', 'solid', 'double', 'wavy', 'dashed', 'ddash', 'dotted', 'ddot', 'dotmark', 'box', 'dbox']); f.lround = pick(f.lround, ['', 'sq', 'rd']); f.lrad = num(f.lrad); f.lpos = pick(f.lpos, ['', 'under', 'over', 'through', 'both']);
       f.mark = pick(f.mark, ['', 'none', 'full', 'half', 'third', 'upper']); f.grad = pick(f.grad, ['', 'h', 'v']); f.round = pick(f.round, ['', 'sq', 'rd']);
-      f.lth = num(f.lth); f.loff = num(f.loff); f.rad = num(f.rad); f.mwrap = !!f.mwrap; f.open = !!f.open;
+      f.lth = num(f.lth); f.loff = num(f.loff); f.lbh = num(f.lbh); f.lpx = num(f.lpx); f.mh = num(f.mh); f.mpx = num(f.mpx); f.rad = num(f.rad); f.mwrap = !!f.mwrap; f.open = !!f.open;
       for (const c of ['lineColor', 'markColor', 'markColor2']) if (typeof f[c] !== 'string') f[c] = '';
     }
     for (const k of CKEYS) { s.cx[k].family = fixVal(s.cx[k].family); s.cx[k].bold = !!s.cx[k].bold; s.cx[k].thin = !!s.cx[k].thin && !s.cx[k].bold; }
@@ -682,6 +683,9 @@
     const pos = f.lpos || (k === 'del' ? 'through' : 'under');
     const dec = pos === 'over' ? 'overline' : pos === 'through' ? 'line-through' : 'underline';
     const over = pos === 'over';
+    const isBox = f.line === 'box' || f.line === 'dbox';
+    const lx = Math.max(0, Number(f.lpx) || 0);      /* 划线左右范围（外扩 / 留白，px） */
+    const lbh = Math.max(0, Number(f.lbh) || 0);     /* 框上下加高（px） */
     let P = 0;
     if (f.line === 'none') d.push('text-decoration-line:none', 'border-bottom:0');
     else if (['solid', 'double', 'wavy', 'dashed', 'dotted'].includes(f.line)) {
@@ -695,39 +699,45 @@
       const size = f.line === 'ddash' ? `${dash + hole}px ${th}px` : `${th * 2 + 1}px ${th}px`;
       for (let i = 0; i < 2; i++) { const y = i * (th + gap); layers.push({ img, pos: over ? `0 ${y}px` : `0 calc(100% - ${y}px)`, size, rep: 'repeat-x' }); }
       d.push('text-decoration-line:none', 'border-top:0', 'border-bottom:0', `padding-${over ? 'top' : 'bottom'}:${off0 + 2 * th + gap}px`);
+      if (lx) d.push(`padding-left:${lx}px`, `padding-right:${lx}px`);
     } else if (f.line === 'dotmark') {
-      const dia = Math.max(2, th * 3), off0 = f.loff == null ? 0 : f.loff;
-      P = off0 + dia;
-      layers.push({ img: `radial-gradient(circle closest-side,${col} 90%,transparent 100%)`, pos: over ? '0 0' : '0 100%', size: `1em ${dia}px`, rep: 'repeat-x' });
-      d.push('text-decoration-line:none', 'border-top:0', 'border-bottom:0', `padding-${over ? 'top' : 'bottom'}:${off0 + dia}px`);
-    } else if (f.line === 'box' || f.line === 'dbox') {
-      d.push('text-decoration-line:none', `border:${th}px ${f.line === 'box' ? 'solid' : 'dashed'} ${col}`, 'padding-left:.25em', 'padding-right:.25em', `-webkit-box-decoration-break:${f.open ? 'slice' : 'clone'}`, `box-decoration-break:${f.open ? 'slice' : 'clone'}`);   /* 不全闭合：换行时只在整段的开头 / 结尾有左右边框，中间几行不封口 */
+      /* 着重点：用浏览器自带的 text-emphasis，每个字下面（上面）正好一个点，和字一一对应 */
+      const ep = over ? 'over right' : 'under right';
+      d.push('text-decoration-line:none', 'border-top:0', 'border-bottom:0', '-webkit-text-emphasis-style:dot', 'text-emphasis-style:dot', `-webkit-text-emphasis-color:${col}`, `text-emphasis-color:${col}`, `-webkit-text-emphasis-position:${ep}`, `text-emphasis-position:${ep}`);
+    } else if (isBox) {
+      const sx = f.lpx == null ? '.25em' : lx + 'px';
+      d.push('text-decoration-line:none', `border:${th}px ${f.line === 'box' ? 'solid' : 'dashed'} ${col}`, `padding-left:${sx}`, `padding-right:${sx}`, `-webkit-box-decoration-break:${f.open ? 'slice' : 'clone'}`, `box-decoration-break:${f.open ? 'slice' : 'clone'}`);   /* 不全闭合：换行时只在整段的开头 / 结尾有左右边框，中间几行不封口 */
+      if (lbh) d.push(`padding-top:${lbh}px`, `padding-bottom:${lbh}px`);
       if (f.lround === 'sq') d.push('border-radius:0'); else if (f.lround === 'rd') d.push(`border-radius:${f.lrad == null ? 6 : f.lrad}px`);
     }
     let mk = null;
     if (f.mark && f.mark !== 'none') {
       const c1 = f.markColor || FXDEF, c2 = f.markColor2 || '#ffffff';
       const img = f.grad ? `linear-gradient(${f.grad === 'v' ? '180deg' : '90deg'},${c1},${c2})` : `linear-gradient(${c1},${c1})`;
-      const z = { full: ['100% 100%', '0 0'], half: ['100% 50%', '0 100%'], third: ['100% 34%', '0 100%'], upper: ['100% 50%', '0 0'] }[f.mark] || ['100% 100%', '0 0'];
-      let zs = z[0], zp = z[1];
+      const fr = { full: 1, half: 0.5, third: 0.34, upper: 0.5 }[f.mark] || 1, low = f.mark === 'half' || f.mark === 'third';
       /* 不包裹划线：涂色只铺在文字区域，把划线所在的那一圈留出来 */
-      if (!f.mwrap && P > 0) {
-        const fr = { full: 1, half: 0.5, third: 0.34, upper: 0.5 }[f.mark] || 1, low = f.mark === 'half' || f.mark === 'third';
-        zs = `100% calc(${+(fr * 100).toFixed(2)}% - ${+(fr * P).toFixed(2)}px)`;
-        zp = over ? (low || f.mark === 'full' ? '0 100%' : `0 ${P}px`) : (low ? `0 calc(100% - ${P}px)` : '0 0');
-      }
-      mk = { img, pos: zp, size: zs, rep: 'no-repeat' };
+      const Pm = (!f.mwrap && P > 0) ? P : 0;
+      const dh = Number(f.mh) || 0;                 /* 涂抹高度增减（px，正数加高、负数降低） */
+      const mx = Number(f.mpx) || 0, sh = mx < 0 ? -mx : 0;   /* 涂抹左右范围：正数外扩、负数内缩 */
+      const pct = +(fr * 100).toFixed(2);
+      const hS = (Pm || dh) ? `calc(${pct}% - ${+(fr * Pm).toFixed(2)}px${dh ? ` + ${dh}px` : ''})` : `${pct}%`;
+      let yS;
+      if (Pm) yS = over ? ((low || f.mark === 'full') ? '100%' : `${P}px`) : (low ? `calc(100% - ${P}px)` : '0');
+      else yS = low ? '100%' : (f.mark === 'full' && dh ? '50%' : '0');
+      const wS = sh ? `calc(100% - ${2 * sh}px)` : '100%', xS = sh ? `${sh}px` : '0';
+      mk = { img, pos: `${xS} ${yS}`, size: `${wS} ${hS}`, rep: 'no-repeat' };
       /* 包裹划线：让涂色的范围一直延伸到划线 */
       if (f.mwrap && ['solid', 'double', 'wavy', 'dashed', 'dotted'].includes(f.line) && pos !== 'through') d.push(`padding-${over ? 'top' : 'bottom'}:max(0px,calc(${off + th}px - .2em))`);
       if (f.round === 'sq') d.push('border-radius:0');
-      else if (f.round === 'rd') d.push(`border-radius:${f.rad == null ? 6 : f.rad}px`, 'padding-left:.25em', 'padding-right:.25em');
+      else if (f.round === 'rd') d.push(`border-radius:${f.rad == null ? 6 : f.rad}px`);
+      if (!isBox) { if (f.mpx != null) { if (mx > 0) d.push(`padding-left:${mx}px`, `padding-right:${mx}px`); } else if (f.round === 'rd') d.push('padding-left:.25em', 'padding-right:.25em'); }
     }
     const all = (top ? [{ img: top.img, pos: '0 0', size: '100% 100%', rep: 'no-repeat', clip: 'text' }] : []).concat(layers, mk ? [mk] : []);
     if (all.length) {
       if (mk || f.mark === 'none') d.push(`background:${all.map(l => `${l.img} ${l.pos} / ${l.size} ${l.rep}`).join(',')}`);
       else d.push(`background-image:${all.map(l => l.img).join(',')}`, `background-position:${all.map(l => l.pos).join(',')}`, `background-size:${all.map(l => l.size).join(',')}`, `background-repeat:${all.map(l => l.rep).join(',')}`);
-      { const bd = f.open && (f.line === 'box' || f.line === 'dbox') ? 'slice' : 'clone'; d.push(`-webkit-box-decoration-break:${bd}`, `box-decoration-break:${bd}`); }
-      if (mk && f.mwrap && (f.line === 'box' || f.line === 'dbox')) d.push(`background-origin:${all.map(l => l === mk ? 'border-box' : 'padding-box').join(',')}`);
+      { const bd = f.open && isBox ? 'slice' : 'clone'; d.push(`-webkit-box-decoration-break:${bd}`, `box-decoration-break:${bd}`); }
+      if (mk && f.mwrap && isBox) d.push(`background-origin:${all.map(l => l === mk ? 'border-box' : 'padding-box').join(',')}`);
       if (top) { const cl = all.map(l => l.clip || 'border-box').join(','); d.push(`-webkit-background-clip:${cl}`, `background-clip:${cl}`); }
     } else if (f.mark === 'none') d.push('background:none');
     return d;
@@ -845,9 +855,15 @@
     if (TX.size != null) css += `${T}{--mainFontSize:${TX.size}px!important}\n`;
     if (ownS(G.user)) css += grp(uM, `${R} #chat .mes[is_user="true"] .mes_text`, { sbar: G.user.sbar, textBase: true });
     if (ownS(G.char)) css += grp(cM, `${R} #chat .mes:not([is_user="true"]) .mes_text`, { sbar: G.char.sbar, textBase: true });
-    /* 左右边距：每一页只管自己那一层（不跟随、不叠加）；User / Char 的边距覆盖正文的 */
-    { const pd = (g, b) => (g && g.pad != null) ? `${b}${X}{padding-left:${g.pad}px!important;padding-right:${g.pad}px!important}\n` : '';
-      css += pd(G.global, `${R} body`) + pd(G.chat, `${R} #chat`) + pd(G.text, `${R} #chat .mes_text`) + pd(G.user, `${R} #chat .mes[is_user="true"] .mes_text`) + pd(G.char, `${R} #chat .mes:not([is_user="true"]) .mes_text`); }
+    /* 左右边距：聊天页 / 正文 / User / Char 不叠加。
+       聊天页的边距铺在整个聊天区；正文（或 User / Char）设置了自己的边距时，正文就用自己的边距，
+       并把聊天页那一层抵消掉（负外边距），其余部分仍然遵循聊天页。User / Char 覆盖正文。 */
+    { const pv = g => (g && g.pad != null) ? g.pad : null, pc = pv(G.chat);
+      if (pc != null) css += `${R} #chat${X}{padding-left:${pc}px!important;padding-right:${pc}px!important}\n`;
+      const emit = (sel, p) => `${sel}${X}{padding-left:${p}px!important;padding-right:${p}px!important${pc != null ? `;margin-left:${-pc}px!important;margin-right:${-pc}px!important` : ''}}\n`;
+      if (pv(G.text) != null) css += emit(`${R} #chat .mes_text`, pv(G.text));
+      if (pv(G.user) != null) css += emit(`${R} #chat .mes[is_user="true"] .mes_text`, pv(G.user));
+      if (pv(G.char) != null) css += emit(`${R} #chat .mes:not([is_user="true"]) .mes_text`, pv(G.char)); }
     /* 状态栏自己的字号 / 粗细：默认不跟随，填了才单独生效 */
     const sbs = (key, base) => { const g = G[key], d = []; { const sf = sbFamOf(key); if (sf) d.push(`font-family:${sf}`); } if (colOK(g.sbColor)) d.push(`color:${g.sbColor}`, '-webkit-text-fill-color:currentcolor'); if (g.sbSize != null) d.push(`font-size:${g.sbSize}px`); if (g.sbWeight != null) d.push(...weightDecls(g.sbWeight)); d.push(...boostDecls({ weight: g.sbWeight, bold: g.sbBold, thin: g.sbThin }, thinC)); return d.length ? `${base} :is(${SBS})${X},${base} :is(${SBS}) :where(*)${X}{${wrap(d)}}\n` : ''; };
     css += sbs('global', `${R} body`) + sbs('chat', `${R} #chat`) + sbs('text', `${R} #chat .mes_text`) + sbs('user', `${R} #chat .mes[is_user="true"]`) + sbs('char', `${R} #chat .mes:not([is_user="true"])`);
@@ -1629,7 +1645,7 @@
     const eye = S.scope === 'text' ? `<div class="fm-card fm-bar3" style="margin-bottom:.4em"><div class="fm-prw"><span class="fm-pl">护眼模式</span>${swH('eyesw', S.eye)}</div></div>` : '';
     const chainOf = { global: [], chat: ['global'], text: ['global', 'chat'], user: ['global', 'chat', 'text'], char: ['global', 'chat', 'text'] }[key] || [];
     const inh = mergeG(...chainOf.map(k => S.g[k]));
-    let params = prow(`data-g="${key}"`, g, PARAMS, inh);
+    let params = prow(`data-g="${key}"`, g, key === 'global' ? PARAMS.filter(p => p[0] !== 'pad') : PARAMS, inh);
     if (S.scope === 'text' && S.eye) params = `<div class="fm-dim">${params}</div>`;
     const bw = `<div class="fm-card"><div class="fm-prw"><span class="fm-pl">粗细增强</span>${swH('gbold', g.bold)}</div><div class="fm-sub">开启后导入的字体可强制变粗</div>
       <div class="fm-prw"><span class="fm-pl">粗细减弱</span>${swH('gthin', g.thin)}</div><div class="fm-sub">开启后导入的字体可强制变细</div></div>`;
@@ -1686,11 +1702,12 @@
   const fxBlock = (k, f) => {
     const lo = f.line && f.line !== 'none', mo = f.mark && f.mark !== 'none', fr = f.line === 'box' || f.line === 'dbox';
     const c1 = `<div class="fm-card" style="margin-top:.7em">` + fxLab('划线', 'line') + chips(FXL, 'line', f.line)
-      + fxDim(lo, fxT('位置') + chips(FXP, 'lpos', f.lpos) + fxNum(k, 'lth', '线条粗细', '1px', f.lth) + fxNum(k, 'loff', '与文字距离', ['ddash', 'ddot', 'dotmark'].includes(f.line) ? '0px' : '3px', f.loff) + fxCol(k, 'line', '线条颜色', f.lineColor, '跟随文字')
+      + fxDim(lo, fxT('位置') + chips(FXP, 'lpos', f.lpos) + (f.line === 'dotmark' ? '' : fxNum(k, 'lth', '线条粗细', '1px', f.lth) + fxNum(k, 'loff', '与文字距离', ['ddash', 'ddot'].includes(f.line) ? '0px' : '3px', f.loff)) + fxCol(k, 'line', '线条颜色', f.lineColor, '跟随文字')
+        + (fr ? fxNum(k, 'lbh', '框上下加高', '0px', f.lbh) : '') + ((fr || f.line === 'ddash' || f.line === 'ddot') ? fxNum(k, 'lpx', fr ? '框左右留白' : '线条左右外扩', fr ? '4px' : '0px', f.lpx) : '')
         + (fr ? fxT('边角') + chips(FXR, 'lround', f.lround) + (f.lround === 'rd' ? fxNum(k, 'lrad', '圆角大小', '6px', f.lrad) : '') + `<div class="fm-prw"><span class="fm-pl">全闭合</span>${swH('lopen', !f.open)}</div>` : '')) + `</div>`;
     const c2 = `<div class="fm-card" style="margin-top:.5em">` + fxLab('涂色', 'mark') + chips(FXM, 'mark', f.mark)
       + fxDim(mo, fxT('样式') + chips(FXG, 'grad', f.grad) + fxCol(k, 'mark', f.grad ? '渐变起点色' : '涂色颜色', f.markColor, '默认灰', FXDEF) + (f.grad ? fxCol(k, 'mark2', '渐变终点色', f.markColor2, '默认白', '#ffffff') : '')
-        + `<div class="fm-prw"><span class="fm-pl">包裹划线</span>${swH('mwrap', f.mwrap)}</div>` + fxT('边角') + chips(FXR, 'round', f.round) + (f.round === 'rd' ? fxNum(k, 'rad', '圆角大小', '6px', f.rad) : '')) + `</div>`;
+        + fxNum(k, 'mh', '涂抹高度增减', '0px', f.mh) + fxNum(k, 'mpx', '涂抹左右增减', '0px', f.mpx) + `<div class="fm-prw"><span class="fm-pl">包裹划线</span>${swH('mwrap', f.mwrap)}</div>` + fxT('边角') + chips(FXR, 'round', f.round) + (f.round === 'rd' ? fxNum(k, 'rad', '圆角大小', '6px', f.rad) : '')) + `</div>`;
     return c1 + c2;
   };
   const phCtl = (v, d) => colorCtl(v, d, d).replace('class="hx"', 'class="hx" data-phg="1"');
@@ -2622,7 +2639,7 @@
     else if (a === 'fxset') { const k = t.closest('.fm-ci').dataset.c; S.fx[k][t.dataset.f] = t.dataset.v; apply(); save(); render(); }
     else if (a === 'fxrs') {
       const k = t.closest('.fm-ci').dataset.c, f = S.fx[k], n = newFx();
-      const ks = t.dataset.w === 'line' ? ['line', 'lineColor', 'lpos', 'lth', 'loff', 'lround', 'lrad', 'open'] : ['mark', 'markColor', 'grad', 'markColor2', 'round', 'rad', 'mwrap'];
+      const ks = t.dataset.w === 'line' ? ['line', 'lineColor', 'lpos', 'lth', 'loff', 'lbh', 'lpx', 'lround', 'lrad', 'open'] : ['mark', 'markColor', 'grad', 'markColor2', 'round', 'rad', 'mh', 'mpx', 'mwrap'];
       ks.forEach(x => f[x] = n[x]); apply(); save(); render();
     }
     else if (a === 'fxcrs') { const r = t.closest('[data-fxk]'); S.fx[r.dataset.fx][FXC[r.dataset.fxk]] = ''; apply(); save(); render(); }
