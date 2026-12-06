@@ -920,14 +920,16 @@
 
   /* ========== 隐藏 / 折叠的楼层：不参与扫描，展开后再补上 ==========
      判断依据：楼层本身没有版面（display:none 等）。每轮扫描开头统一读一次，避免边写边读造成反复重排 */
-  const HM = new WeakMap(), hidSet = new WeakSet();
+  const HM = new WeakMap(), hidSet = new WeakSet(), sysSeen = new WeakSet(), sysVis = new WeakSet();
   let hidIO = null;
   try {
     hidIO = new P.IntersectionObserver(es => {
       const add = [];
       for (const e of es) {
-        if (!e.isIntersecting) continue;
-        const m = e.target; try { hidIO.unobserve(m); } catch (x) {} hidSet.delete(m); HM.set(m, false);
+        const m = e.target, sys = m.getAttribute('is_system') === 'true';
+        if (!e.isIntersecting) { if (sys) { sysVis.delete(m); HM.set(m, true); } continue; }
+        if (sys) sysVis.add(m); else { try { hidIO.unobserve(m); } catch (x) {} hidSet.delete(m); }
+        HM.set(m, false);
         try { const mt = m.querySelector('.mes_text'); if (mt) lgDirty.add(mt); } catch (x) {}
         add.push(m);
       }
@@ -936,9 +938,13 @@
   } catch (x) {}
   function scanHidden() {
     doc.querySelectorAll('#chat .mes').forEach(m => {
-      const h = m.getClientRects().length === 0;
+      const sys = m.getAttribute('is_system') === 'true';   /* /hide 隐藏的楼层：酒馆会给它加 is_system="true" */
+      let h = m.getClientRects().length === 0;
+      if (sys) {
+        if (hidIO && !sysSeen.has(m)) { sysSeen.add(m); try { hidIO.observe(m); } catch (x) {} }
+        h = h || !sysVis.has(m);   /* 隐藏楼层只有滚动到屏幕里才处理 */
+      } else if (h && hidIO && !hidSet.has(m)) { hidSet.add(m); try { hidIO.observe(m); } catch (x) {} }
       HM.set(m, h);
-      if (h && hidIO && !hidSet.has(m)) { hidSet.add(m); try { hidIO.observe(m); } catch (x) {} }
     });
   }
   const floorHidden = n => { try { const m = n && n.closest && n.closest('.mes'); return !!(m && HM.get(m) === true); } catch (x) { return false; } };
@@ -2136,7 +2142,7 @@
     const pfRow = `<div class="fm-sel" data-act="pick" data-u="pf"><span class="fl">字体</span><span class="fp" style="font-family:${fam1(U.pf)}">${esc(U.pf ? fontName(U.pf) : '系统默认')}</span>${IC.chevR}</div>`;
     return `<div class="fm-lb">渲染</div>
       <div class="fm-card"><div class="fm-prw"><span class="fm-pl">实时渲染</span>${swH('livesw', !!S.live)}</div>
-        <div style="padding:0 .95em .7em;font-size:.85em;color:var(--sub);line-height:1.5">${S.live ? '修改颜色 / 数值时立即渲染。' : '修改颜色 / 数值时先不渲染，改完点击其他地方后再统一渲染，更不卡。'}</div></div>
+</div>
       <div class="fm-lb">面板颜色</div>
       <div class="fm-card"><div class="fm-bgs">${bgs.map(([k, n, c]) => `<div class="fm-bgo ${U.bg === k ? 'on' : ''}" data-act="bg" data-v="${k}"><div class="sq" style="background:${c}"></div>${n}</div>`).join('')}</div>
       ${U.bg === 'custom' ? `<div class="fm-c" style="border-top:1px solid var(--line)"><span class="fm-pl">自定义颜色</span><label class="fm-dot" style="background:${esc(U.custom)};width:2em;height:2em"><input type="color" id="fm-bgc" value="${U.custom}"></label></div>` : ''}</div>
