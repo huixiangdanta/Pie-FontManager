@@ -67,7 +67,7 @@
   const STYLE_ITEMS = CITEMS.filter(c => c[0] !== 'text');
   const STYLE_KEYS = STYLE_ITEMS.map(c => c[0]);
   const newGroup = () => ({ family: '', size: null, lineHeight: null, para: null, ls: null, pad: null, weight: null, bold: false, thin: false, sys: false, sbar: false, numSys: true, sbSize: null, sbWeight: null, sbFamily: '', sbColor: '', sbScale: null, sbShrink: null, sbBold: false, sbThin: false, lang: {} });
-  const newFx = () => ({ line: '', lineColor: '', lpos: '', lth: null, loff: null, lbh: null, lpx: null, lround: '', lrad: null, mark: '', markColor: '', grad: '', markColor2: '', round: '', rad: null, mh: null, mpx: null, mwrap: false, open: false });
+  const newFx = () => ({ line: '', lineColor: '', lpos: '', lth: null, loff: null, lbh: null, lpx: null, dsz: '', lround: '', lrad: null, mark: '', markColor: '', grad: '', markColor2: '', round: '', rad: null, mh: null, mpx: null, mwrap: false, open: false });
   const newCx = () => ({ family: '', size: null, weight: null, bold: false, thin: false });
   const UD = { fs: 13, pw: 330, ph: 520, ballTr: 0, ballSize: 44, ballIconSize: 50, panelTr: 0 };
   const DEFUI = () => ({ bg: 'gray', custom: '#f4f4f5', panel: null, btn: null, pw: null, ph: null, fs: null, fc: '', pf: '', ball: false, ballV: 2, v3: 1, ballHidden: false, ballColor: '', ballFollow: false, ballTr: null, ballSize: null, ballShape: 'circle', ballBorder: true, ballBorderColor: '', ballDot: '', ballDotOff: '', ballDotOn: false, ballDotBorder: true, ballDotBorderColor: '', ballIcon: 'star', ballIconSolid: false, panelTr: null, ballIconSize: null, ballIconColor: '', v5: 1, v6: 1, v7: 1, v8: 1, fold: { builtin: true, mine: false, libMine: false, libBuiltin: true, lang: false, pv: false, pvSaved: false, theme: false, recipe: false, fontList: false, ballShape: true, ballColorSec: true, ballSizeSec: true, ballTrSec: true, ballBorderSec: true, ballDotSec: true, ballIconSec: true, sbSize: true, sbWeight: true } });
@@ -252,7 +252,7 @@
     s.g.global.pad = null;
     for (const k of STYLE_KEYS) {
       const f = s.fx[k], pick = (v, arr) => arr.includes(v) ? v : '', num = v => (typeof v === 'number' && isFinite(v)) ? v : null;
-      f.line = pick(f.line, ['', 'none', 'solid', 'double', 'wavy', 'dashed', 'ddash', 'dotted', 'ddot', 'dotmark', 'box', 'dbox']); f.lround = pick(f.lround, ['', 'sq', 'rd']); f.lrad = num(f.lrad); f.lpos = pick(f.lpos, ['', 'under', 'over', 'through', 'both']);
+      f.line = pick(f.line, ['', 'none', 'solid', 'double', 'wavy', 'dashed', 'ddash', 'dotted', 'ddot', 'dotmark', 'box', 'dbox']); f.lround = pick(f.lround, ['', 'sq', 'rd']); f.dsz = pick(f.dsz, ['', 's', 'l']); f.lrad = num(f.lrad); f.lpos = pick(f.lpos, ['', 'under', 'over', 'through', 'both']);
       f.mark = pick(f.mark, ['', 'none', 'full', 'half', 'third', 'upper']); f.grad = pick(f.grad, ['', 'h', 'v']); f.round = pick(f.round, ['', 'sq', 'rd']);
       f.lth = num(f.lth); f.loff = num(f.loff); f.lbh = num(f.lbh); f.lpx = num(f.lpx); f.mh = num(f.mh); f.mpx = num(f.mpx); f.rad = num(f.rad); f.mwrap = !!f.mwrap; f.open = !!f.open;
       for (const c of ['lineColor', 'markColor', 'markColor2']) if (typeof f[c] !== 'string') f[c] = '';
@@ -678,66 +678,103 @@
   const colOK = c => { try { return !!c && P.CSS.supports('color', c); } catch (e) { return false; } };
   const FXC = { line: 'lineColor', mark: 'markColor', mark2: 'markColor2' };
   const fxDecls = (k, f, top) => {
-    const d = [], layers = [];
+    const d = [], layers = [], padT = [], padB = [], padX = [];
     const th = f.lth || 1, off = f.loff == null ? 3 : f.loff, col = f.lineColor || (top ? top.c1 : 'currentColor');
     const pos = f.lpos || (k === 'del' ? 'through' : 'under');
     const dec = pos === 'over' ? 'overline' : pos === 'through' ? 'line-through' : 'underline';
-    const over = pos === 'over';
+    const over = pos === 'over', thru = pos === 'through';
     const isBox = f.line === 'box' || f.line === 'dbox';
-    const lx = Math.max(0, Number(f.lpx) || 0);      /* 划线左右范围（外扩 / 留白，px） */
-    const lbh = Math.max(0, Number(f.lbh) || 0);     /* 框上下加高（px） */
-    let P = 0;
+    const rngOn = f.lpx != null && Number.isFinite(f.lpx);       /* 设置了左右范围：单实线 / 双实线 / 虚线 / 点线改用底纹来画（原生下划线没法调长短） */
+    const native = ['solid', 'double', 'wavy', 'dashed', 'dotted'].includes(f.line) && (f.line === 'wavy' || !rngOn);
+    let extT = '0px', extB = '0px';                              /* 划线占用的上 / 下方空间：涂色「包裹划线」时要延伸到这里 */
+    const mx = a => a.length === 1 ? a[0] : `max(${a.join(',')})`;
+    /* 用底纹画线。左右范围：正数向外扩（加左右 padding），负数向里缩（缩短底纹） */
+    const lineGeo = (kind, offEff, fudge) => {
+      const two = kind === 'double' || kind === 'ddash' || kind === 'ddot';
+      const gap = kind === 'double' ? th : th + 1, n = two ? 2 : 1, step = th + gap, Ht = n * th + (n - 1) * gap;
+      const rx = rngOn ? f.lpx : 0, iX = Math.max(0, -rx), pX = Math.max(0, rx);
+      const W = iX ? `calc(100% - ${2 * iX}px)` : '100%';
+      const dashK = kind === 'dashed' || kind === 'ddash', dotK = kind === 'dotted' || kind === 'ddot';
+      const dash = Math.max(4, th * 4), hole = Math.max(3, th * 3);
+      for (let i = 0; i < n; i++) {
+        const y = thru ? `calc(50% + ${+(th / 2 - Ht / 2 + i * step).toFixed(2)}px)` : over ? `${i * step}px` : `calc(100% - ${i * step}px)`;
+        if (dotK && !iX) layers.push({ img: `radial-gradient(circle closest-side,${col} 90%,transparent 100%)`, pos: `0 ${y}`, size: `${th * 2 + 1}px ${th}px`, rep: 'repeat-x' });
+        else {
+          const img = dashK ? `repeating-linear-gradient(90deg,${col} 0 ${dash}px,transparent ${dash}px ${dash + hole}px)` : dotK ? `repeating-linear-gradient(90deg,${col} 0 ${th}px,transparent ${th}px ${th * 2}px)` : `linear-gradient(${col},${col})`;
+          layers.push({ img, pos: `${iX}px ${y}`, size: `${W} ${th}px`, rep: 'no-repeat' });
+        }
+      }
+      if (!thru) { const sp = fudge ? `max(0px,calc(${offEff + Ht}px - .2em))` : `${offEff + Ht}px`; if (over) { padT.push(sp); extT = sp; } else { padB.push(sp); extB = sp; } }
+      if (pX) padX.push(pX + 'px');
+    };
     if (f.line === 'none') d.push('text-decoration-line:none', 'border-bottom:0');
-    else if (['solid', 'double', 'wavy', 'dashed', 'dotted'].includes(f.line)) {
+    else if (native) {
       d.push('border-bottom:0', `text-decoration-line:${dec}`, `text-decoration-style:${f.line}`, `text-decoration-thickness:${th}px`, `text-underline-offset:${off}px`, 'text-decoration-skip-ink:none');
       if (f.lineColor) d.push(`text-decoration-color:${f.lineColor}`);
+    } else if (['solid', 'double', 'dashed', 'dotted'].includes(f.line)) {
+      d.push('text-decoration-line:none', 'border-top:0', 'border-bottom:0');
+      lineGeo(f.line, off, true);
     } else if (f.line === 'ddash' || f.line === 'ddot') {
-      /* 两条线都用同一种底纹画，粗细、花纹完全一致，间距只有一条线的宽度 */
-      const off0 = f.loff == null ? 0 : f.loff, gap = th + 1, dash = Math.max(4, th * 4), hole = Math.max(3, th * 3);
-      P = off0 + 2 * th + gap;
-      const img = f.line === 'ddash' ? `linear-gradient(90deg,${col} ${dash}px,transparent ${dash}px)` : `radial-gradient(circle closest-side,${col} 90%,transparent 100%)`;
-      const size = f.line === 'ddash' ? `${dash + hole}px ${th}px` : `${th * 2 + 1}px ${th}px`;
-      for (let i = 0; i < 2; i++) { const y = i * (th + gap); layers.push({ img, pos: over ? `0 ${y}px` : `0 calc(100% - ${y}px)`, size, rep: 'repeat-x' }); }
-      d.push('text-decoration-line:none', 'border-top:0', 'border-bottom:0', `padding-${over ? 'top' : 'bottom'}:${off0 + 2 * th + gap}px`);
-      if (lx) d.push(`padding-left:${lx}px`, `padding-right:${lx}px`);
+      d.push('text-decoration-line:none', 'border-top:0', 'border-bottom:0');
+      lineGeo(f.line, f.loff == null ? 0 : f.loff, false);
     } else if (f.line === 'dotmark') {
-      /* 着重点：用浏览器自带的 text-emphasis，每个字下面（上面）正好一个点，和字一一对应 */
-      const ep = over ? 'over right' : 'under right';
-      d.push('text-decoration-line:none', 'border-top:0', 'border-bottom:0', '-webkit-text-emphasis-style:dot', 'text-emphasis-style:dot', `-webkit-text-emphasis-color:${col}`, `text-emphasis-color:${col}`, `-webkit-text-emphasis-position:${ep}`, `text-emphasis-position:${ep}`);
+      /* 着重点：浏览器自带的 text-emphasis，每个字一个点。点的大小只能换符号；loff 作为「下方留白」撑高行距，避免点被下一行盖住 */
+      const ep = over ? 'over right' : 'under right', st = f.dsz === 's' ? "'·'" : f.dsz === 'l' ? "'●'" : 'dot';
+      d.push('text-decoration-line:none', 'border-top:0', 'border-bottom:0', `-webkit-text-emphasis-style:${st}`, `text-emphasis-style:${st}`, `-webkit-text-emphasis-color:${col}`, `text-emphasis-color:${col}`, `-webkit-text-emphasis-position:${ep}`, `text-emphasis-position:${ep}`);
+      if (f.loff > 0) d.push(`line-height:calc(1.75em + ${2 * f.loff}px)`);
     } else if (isBox) {
-      const sx = f.lpx == null ? '.25em' : lx + 'px';
-      d.push('text-decoration-line:none', `border:${th}px ${f.line === 'box' ? 'solid' : 'dashed'} ${col}`, `padding-left:${sx}`, `padding-right:${sx}`, `-webkit-box-decoration-break:${f.open ? 'slice' : 'clone'}`, `box-decoration-break:${f.open ? 'slice' : 'clone'}`);   /* 不全闭合：换行时只在整段的开头 / 结尾有左右边框，中间几行不封口 */
-      if (lbh) d.push(`padding-top:${lbh}px`, `padding-bottom:${lbh}px`);
-      if (f.lround === 'sq') d.push('border-radius:0'); else if (f.lround === 'rd') d.push(`border-radius:${f.lrad == null ? 6 : f.lrad}px`);
+      const rx = f.lpx == null ? 2 : f.lpx, ry = Number(f.lbh) || 0;
+      d.push('text-decoration-line:none');
+      if (rx >= 0 && ry >= 0) {
+        d.push(`border:${th}px ${f.line === 'box' ? 'solid' : 'dashed'} ${col}`);
+        padX.push(rx + 'px'); if (ry) { padT.push(ry + 'px'); padB.push(ry + 'px'); }
+        if (f.lround === 'sq') d.push('border-radius:0'); else if (f.lround === 'rd') d.push(`border-radius:${f.lrad == null ? 6 : f.lrad}px`);
+      } else {
+        /* 左右 / 上下留白出现负数：框线往里缩，用底纹画四条边（这时没有圆角） */
+        const iX = Math.max(0, -rx), iY = Math.max(0, -ry);
+        d.push('border:0');
+        padX.push(Math.max(0, rx) + 'px'); if (ry > 0) { padT.push(ry + 'px'); padB.push(ry + 'px'); }
+        const dsh = f.line === 'dbox', dash = Math.max(3, th * 3), hole = Math.max(2, th * 2);
+        const hl = dsh ? `repeating-linear-gradient(90deg,${col} 0 ${dash}px,transparent ${dash}px ${dash + hole}px)` : `linear-gradient(${col},${col})`;
+        const vl = dsh ? `repeating-linear-gradient(180deg,${col} 0 ${dash}px,transparent ${dash}px ${dash + hole}px)` : `linear-gradient(${col},${col})`;
+        const Wd = iX ? `calc(100% - ${2 * iX}px)` : '100%', Hd = iY ? `calc(100% - ${2 * iY}px)` : '100%';
+        layers.push({ img: hl, pos: `${iX}px ${iY}px`, size: `${Wd} ${th}px`, rep: 'no-repeat' }, { img: hl, pos: `${iX}px calc(100% - ${iY}px)`, size: `${Wd} ${th}px`, rep: 'no-repeat' },
+          { img: vl, pos: `${iX}px ${iY}px`, size: `${th}px ${Hd}`, rep: 'no-repeat' }, { img: vl, pos: `calc(100% - ${iX}px) ${iY}px`, size: `${th}px ${Hd}`, rep: 'no-repeat' });
+      }
     }
-    let mk = null;
+    let mk = null, mkOrg = 'content-box';
     if (f.mark && f.mark !== 'none') {
       const c1 = f.markColor || FXDEF, c2 = f.markColor2 || '#ffffff';
       const img = f.grad ? `linear-gradient(${f.grad === 'v' ? '180deg' : '90deg'},${c1},${c2})` : `linear-gradient(${c1},${c1})`;
-      const fr = { full: 1, half: 0.5, third: 0.34, upper: 0.5 }[f.mark] || 1, low = f.mark === 'half' || f.mark === 'third';
-      /* 不包裹划线：涂色只铺在文字区域，把划线所在的那一圈留出来 */
-      const Pm = (!f.mwrap && P > 0) ? P : 0;
-      const dh = Number(f.mh) || 0;                 /* 涂抹高度增减（px，正数加高、负数降低） */
-      const mx = Number(f.mpx) || 0, sh = mx < 0 ? -mx : 0;   /* 涂抹左右范围：正数外扩、负数内缩 */
-      const pct = +(fr * 100).toFixed(2);
-      const hS = (Pm || dh) ? `calc(${pct}% - ${+(fr * Pm).toFixed(2)}px${dh ? ` + ${dh}px` : ''})` : `${pct}%`;
-      let yS;
-      if (Pm) yS = over ? ((low || f.mark === 'full') ? '100%' : `${P}px`) : (low ? `calc(100% - ${P}px)` : '0');
-      else yS = low ? '100%' : (f.mark === 'full' && dh ? '50%' : '0');
-      const wS = sh ? `calc(100% - ${2 * sh}px)` : '100%', xS = sh ? `${sh}px` : '0';
-      mk = { img, pos: `${xS} ${yS}`, size: `${wS} ${hS}`, rep: 'no-repeat' };
-      /* 包裹划线：让涂色的范围一直延伸到划线 */
-      if (f.mwrap && ['solid', 'double', 'wavy', 'dashed', 'dotted'].includes(f.line) && pos !== 'through') d.push(`padding-${over ? 'top' : 'bottom'}:max(0px,calc(${off + th}px - .2em))`);
+      const fr = { full: 1, half: 0.5, third: 0.34, upper: 0.5 }[f.mark] || 1, low = f.mark === 'half' || f.mark === 'third', pct = +(fr * 100).toFixed(2);
+      /* 包裹划线：涂色一直延伸到划线所在的空间 */
+      if (f.mwrap && native && f.line !== 'none' && !thru) { const sp = `max(0px,calc(${off + th}px - .2em))`; if (over) { padT.push(sp); extT = sp; } else { padB.push(sp); extB = sp; } }
+      const wrapB = isBox && f.mwrap; if (wrapB) mkOrg = 'border-box';
+      const eT = f.mwrap && !wrapB ? extT : '0px', eB = f.mwrap && !wrapB ? extB : '0px';
+      /* 涂色以「文字区域」为基准来算：高度增减（正数加高 / 负数降低），左右增减（正数外扩 / 负数内缩） */
+      const dh = Number(f.mh) || 0;
+      if (dh > 0) { padT.push(dh + 'px'); padB.push(dh + 'px'); }
+      let hS, yS;
+      if (f.mark === 'full') { hS = `calc(100% + ${dh}px + ${eT} + ${eB})`; yS = `calc(${-dh / 2}px - ${eT})`; }
+      else if (low) { hS = `calc(${pct}% + ${dh}px + ${eB})`; yS = `calc(100% + ${eB})`; }
+      else { hS = `calc(${pct}% + ${dh}px + ${eT})`; yS = `calc(0% - ${eT})`; }
+      const mxs = f.mpx != null, m = mxs ? Number(f.mpx) || 0 : 0;
+      let wAdd, xOff;
+      if (!mxs && f.round === 'rd' && !isBox) { wAdd = '.5em'; xOff = '-.25em'; padX.push('.25em'); }
+      else { wAdd = `${2 * m}px`; xOff = `${-m}px`; if (m > 0) padX.push(m + 'px'); }
+      mk = { img, pos: `${xOff} ${yS}`, size: `calc(100% + ${wAdd}) ${hS}`, rep: 'no-repeat' };
       if (f.round === 'sq') d.push('border-radius:0');
       else if (f.round === 'rd') d.push(`border-radius:${f.rad == null ? 6 : f.rad}px`);
-      if (!isBox) { if (f.mpx != null) { if (mx > 0) d.push(`padding-left:${mx}px`, `padding-right:${mx}px`); } else if (f.round === 'rd') d.push('padding-left:.25em', 'padding-right:.25em'); }
     }
+    if (padT.length) d.push(`padding-top:${mx(padT)}`);
+    if (padB.length) d.push(`padding-bottom:${mx(padB)}`);
+    if (padX.length) d.push(`padding-left:${mx(padX)}`, `padding-right:${mx(padX)}`);
     const all = (top ? [{ img: top.img, pos: '0 0', size: '100% 100%', rep: 'no-repeat', clip: 'text' }] : []).concat(layers, mk ? [mk] : []);
     if (all.length) {
       if (mk || f.mark === 'none') d.push(`background:${all.map(l => `${l.img} ${l.pos} / ${l.size} ${l.rep}`).join(',')}`);
       else d.push(`background-image:${all.map(l => l.img).join(',')}`, `background-position:${all.map(l => l.pos).join(',')}`, `background-size:${all.map(l => l.size).join(',')}`, `background-repeat:${all.map(l => l.rep).join(',')}`);
       { const bd = f.open && isBox ? 'slice' : 'clone'; d.push(`-webkit-box-decoration-break:${bd}`, `box-decoration-break:${bd}`); }
-      if (mk && f.mwrap && isBox) d.push(`background-origin:${all.map(l => l === mk ? 'border-box' : 'padding-box').join(',')}`);
+      if (mk) d.push(`background-origin:${all.map(l => l === mk ? mkOrg : 'padding-box').join(',')}`);
       if (top) { const cl = all.map(l => l.clip || 'border-box').join(','); d.push(`-webkit-background-clip:${cl}`, `background-clip:${cl}`); }
     } else if (f.mark === 'none') d.push('background:none');
     return d;
@@ -1699,15 +1736,21 @@
   const fxDim = (on, h) => on ? h : `<div class="fm-dim">${h}</div>`;
   const fxLab = (t, w) => `<div class="fm-prw"><span class="fm-pl">${t}</span><button class="fm-ib sm" data-act="fxrs" data-w="${w}">${IC.reset}</button></div>`;
   const fxT = t => `<div class="fm-prw"><span class="fm-pl">${t}</span></div>`;
+  const FXS = [['', '默认'], ['s', '小'], ['l', '大']];
   const fxBlock = (k, f) => {
-    const lo = f.line && f.line !== 'none', mo = f.mark && f.mark !== 'none', fr = f.line === 'box' || f.line === 'dbox';
+    const lo = f.line && f.line !== 'none', mo = f.mark && f.mark !== 'none', fr = f.line === 'box' || f.line === 'dbox', dm = f.line === 'dotmark';
+    const rng = ['solid', 'double', 'dashed', 'dotted', 'ddash', 'ddot', 'box', 'dbox'].includes(f.line);
     const c1 = `<div class="fm-card" style="margin-top:.7em">` + fxLab('划线', 'line') + chips(FXL, 'line', f.line)
-      + fxDim(lo, fxT('位置') + chips(FXP, 'lpos', f.lpos) + (f.line === 'dotmark' ? '' : fxNum(k, 'lth', '线条粗细', '1px', f.lth) + fxNum(k, 'loff', '与文字距离', ['ddash', 'ddot'].includes(f.line) ? '0px' : '3px', f.loff)) + fxCol(k, 'line', '线条颜色', f.lineColor, '跟随文字')
-        + (fr ? fxNum(k, 'lbh', '框上下加高', '0px', f.lbh) : '') + ((fr || f.line === 'ddash' || f.line === 'ddot') ? fxNum(k, 'lpx', fr ? '框左右留白' : '线条左右外扩', fr ? '4px' : '0px', f.lpx) : '')
+      + fxDim(lo, fxT('位置') + chips(FXP, 'lpos', f.lpos)
+        + (dm ? fxT('点的大小') + chips(FXS, 'dsz', f.dsz) + fxNum(k, 'loff', '着重点下方留白', '0px', f.loff)
+          : fxNum(k, 'lth', '线条粗细', '1px', f.lth) + fxNum(k, 'loff', '与文字距离', ['ddash', 'ddot'].includes(f.line) ? '0px' : '3px', f.loff))
+        + (fr ? fxNum(k, 'lbh', '框上下加高（负数降低）', '0px', f.lbh) : '')
+        + (rng ? fxNum(k, 'lpx', fr ? '框左右留白（负数内缩）' : '线条左右外扩（负数内缩）', fr ? '2px' : '0px', f.lpx) : '')
+        + fxCol(k, 'line', '线条颜色', f.lineColor, '跟随文字')
         + (fr ? fxT('边角') + chips(FXR, 'lround', f.lround) + (f.lround === 'rd' ? fxNum(k, 'lrad', '圆角大小', '6px', f.lrad) : '') + `<div class="fm-prw"><span class="fm-pl">全闭合</span>${swH('lopen', !f.open)}</div>` : '')) + `</div>`;
     const c2 = `<div class="fm-card" style="margin-top:.5em">` + fxLab('涂色', 'mark') + chips(FXM, 'mark', f.mark)
       + fxDim(mo, fxT('样式') + chips(FXG, 'grad', f.grad) + fxCol(k, 'mark', f.grad ? '渐变起点色' : '涂色颜色', f.markColor, '默认灰', FXDEF) + (f.grad ? fxCol(k, 'mark2', '渐变终点色', f.markColor2, '默认白', '#ffffff') : '')
-        + fxNum(k, 'mh', '涂抹高度增减', '0px', f.mh) + fxNum(k, 'mpx', '涂抹左右增减', '0px', f.mpx) + `<div class="fm-prw"><span class="fm-pl">包裹划线</span>${swH('mwrap', f.mwrap)}</div>` + fxT('边角') + chips(FXR, 'round', f.round) + (f.round === 'rd' ? fxNum(k, 'rad', '圆角大小', '6px', f.rad) : '')) + `</div>`;
+        + fxNum(k, 'mh', '涂抹高度增减（负数降低）', '0px', f.mh) + fxNum(k, 'mpx', '涂抹左右增减（负数内缩）', '0px', f.mpx) + `<div class="fm-prw"><span class="fm-pl">包裹划线</span>${swH('mwrap', f.mwrap)}</div>` + fxT('边角') + chips(FXR, 'round', f.round) + (f.round === 'rd' ? fxNum(k, 'rad', '圆角大小', '6px', f.rad) : '')) + `</div>`;
     return c1 + c2;
   };
   const phCtl = (v, d) => colorCtl(v, d, d).replace('class="hx"', 'class="hx" data-phg="1"');
@@ -2639,7 +2682,7 @@
     else if (a === 'fxset') { const k = t.closest('.fm-ci').dataset.c; S.fx[k][t.dataset.f] = t.dataset.v; apply(); save(); render(); }
     else if (a === 'fxrs') {
       const k = t.closest('.fm-ci').dataset.c, f = S.fx[k], n = newFx();
-      const ks = t.dataset.w === 'line' ? ['line', 'lineColor', 'lpos', 'lth', 'loff', 'lbh', 'lpx', 'lround', 'lrad', 'open'] : ['mark', 'markColor', 'grad', 'markColor2', 'round', 'rad', 'mh', 'mpx', 'mwrap'];
+      const ks = t.dataset.w === 'line' ? ['line', 'lineColor', 'lpos', 'lth', 'loff', 'lbh', 'lpx', 'dsz', 'lround', 'lrad', 'open'] : ['mark', 'markColor', 'grad', 'markColor2', 'round', 'rad', 'mh', 'mpx', 'mwrap'];
       ks.forEach(x => f[x] = n[x]); apply(); save(); render();
     }
     else if (a === 'fxcrs') { const r = t.closest('[data-fxk]'); S.fx[r.dataset.fx][FXC[r.dataset.fxk]] = ''; apply(); save(); render(); }
