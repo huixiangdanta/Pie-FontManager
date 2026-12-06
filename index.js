@@ -678,7 +678,7 @@
   const colOK = c => { try { return !!c && P.CSS.supports('color', c); } catch (e) { return false; } };
   const FXC = { line: 'lineColor', mark: 'markColor', mark2: 'markColor2' };
   const fxTextCol = () => { try { const e = doc.querySelector('#chat .mes_text') || doc.body; const c = P.getComputedStyle(e).color; return /^rgba?\(/.test(c) ? c.replace(/\s+/g, '') : '#808080'; } catch (x) { return '#808080'; } };
-  const fxDecls = (k, f, top) => {
+  const fxDecls = (k, f, top, cur) => {
     const d = [], layers = [], padT = [], padB = [], padX = [];
     const th = f.lth || 1, off = f.loff == null ? 3 : f.loff, col = f.lineColor || (top ? top.c1 : 'currentColor');
     const pos = f.lpos || (k === 'del' ? 'through' : 'under');
@@ -696,7 +696,7 @@
       const rx = rngOn ? f.lpx : 0, iX = Math.max(0, -rx), pX = Math.max(0, rx);
       const W = iX ? `calc(100% - ${2 * iX}px)` : '100%';
       if (kind === 'wavy') {
-        const p = Math.max(4, th * 3), cy = th / 2 + p / 2, Hw = p + th, cc = col === 'currentColor' ? fxTextCol() : col;
+        const p = Math.max(4, th * 3), cy = th / 2 + p / 2, Hw = p + th, cc = col === 'currentColor' ? (cur || fxTextCol()) : col;
         const svg = `<svg xmlns='http://www.w3.org/2000/svg'><defs><pattern id='w' width='${2 * p}' height='${Hw}' patternUnits='userSpaceOnUse'><path d='M0 ${cy} Q ${p / 2} ${cy - p / 2 - th / 2} ${p} ${cy} T ${2 * p} ${cy}' fill='none' stroke='${cc}' stroke-width='${th}'/></pattern></defs><rect width='100%' height='${Hw}' fill='url(#w)'/></svg>`;
         const y = thru ? '50%' : over ? '0px' : '100%';
         layers.push({ img: `url("data:image/svg+xml,${encodeURIComponent(svg)}")`, pos: `${iX}px ${thru ? `calc(50% - ${Hw / 2}px)` : y}`, size: `${W} ${Hw}px`, rep: 'no-repeat' });
@@ -730,7 +730,7 @@
     } else if (f.line === 'dotmark') {
       /* 着重点：用底纹画圆点（每个字一个），不用浏览器自带的 text-emphasis，所以不会撑大行高。
          点的大小 dpx、点与文字距离 dgap、下方 / 上方留白 loff 都只改内边距，不影响行高 */
-      const D = Math.max(0.5, f.dpx != null ? f.dpx : ({ s: 3, l: 8 }[f.dsz] || 5)), gap = f.dgap == null ? 2 : f.dgap, ex = 0;
+      const D = Math.max(0.5, f.dpx != null ? f.dpx : ({ s: 2, l: 6 }[f.dsz] || 3)), gap = f.dgap == null ? 2 : f.dgap, ex = 0;
       const tot = gap + D, pad = Math.max(0, tot) + ex, tile = 'calc(1em + var(--fm-ls,0px))';
       const img = `radial-gradient(circle at .5em 50%,${col} ${+(D / 2 - 0.5).toFixed(2)}px,transparent ${+(D / 2).toFixed(2)}px)`;
       d.push('text-decoration-line:none', 'border-top:0', 'border-bottom:0');
@@ -940,7 +940,7 @@
       if (x.weight != null) d.push(...weightDecls(x.weight));
       d.push(...boostDecls(x, thinC));
       const gt = gc.dir ? { img: gBuild(gc.dir, gc.c1, gc.c2), c1: gc.c1 } : null;
-      d.push(...fxDecls(k, EF.fx[k], gt));
+      d.push(...fxDecls(k, EF.fx[k], gt, (!gc.dir && c0 && colOK(c0) ? c0 : '') || ((() => { const gx = gParse(C.text); return !gx.dir && C.text && colOK(C.text) ? C.text : ''; })())));
       if (gt) {
         d.push('color:transparent');
         if (!EF.fx[k].lineColor) { d.push(`text-decoration-color:${gc.c1}`); if (/box/.test(EF.fx[k].line || '')) d.push(`border-color:${gc.c1}`); }
@@ -1732,7 +1732,7 @@
     return folded ? h : h + FLANGS.map(l => selRow(`data-l="${l[0]}" data-lg="${key}"`, lg[l[0]] || '', false, l[1])).join('');
   }
 
-  const fxPvRaw = (k, v) => { const g = gParse(v), t = g.dir ? { img: gBuild(g.dir, g.c1, g.c2), c1: g.c1 } : null; const d = fxDecls(k, S.fx[k], t); if (t) { d.push('color:transparent'); if (!S.fx[k].lineColor) d.push(`text-decoration-color:${g.c1}`); } return d.join(';'); };
+  const fxPvRaw = (k, v) => { const g = gParse(v), t = g.dir ? { img: gBuild(g.dir, g.c1, g.c2), c1: g.c1 } : null; const d = fxDecls(k, S.fx[k], t, g.dir ? g.c1 : (v || '')); if (t) { d.push('color:transparent'); if (!S.fx[k].lineColor) d.push(`text-decoration-color:${g.c1}`); } return d.join(';'); };
   const fxPv = (k, v) => esc(fxPvRaw(k, v));
   function updPvColor(k) {
     const pv = SR.querySelector(`[data-c="${k}"] .pv`); if (!pv) return;
@@ -1757,7 +1757,7 @@
     const rng = ['solid', 'double', 'wavy', 'dashed', 'dotted', 'ddash', 'ddot', 'box', 'dbox'].includes(f.line);
     const c1 = `<div class="fm-card" style="margin-top:.7em">` + fxLab('划线', 'line') + chips(FXL, 'line', f.line)
       + fxDim(lo, fxT('位置') + chips(FXP, 'lpos', f.lpos)
-        + (dm ? fxNum(k, 'dpx', '点的大小', '5px', f.dpx) + fxNum(k, 'dgap', '点与文字距离', '2px', f.dgap)
+        + (dm ? fxNum(k, 'dpx', '点的大小', '3px', f.dpx) + fxNum(k, 'dgap', '点与文字距离', '2px', f.dgap)
           : fxNum(k, 'lth', '线条粗细', '1px', f.lth) + (fr ? '' : fxNum(k, 'loff', '与文字距离', ['ddash', 'ddot'].includes(f.line) ? '0px' : '3px', f.loff)))
         + (fr ? fxNum(k, 'lbh', '框上下高度', '0px', f.lbh) : '')
         + (rng ? fxNum(k, 'lpx', fr ? '框左右宽度' : '线条宽度', fr ? '2px' : '0px', f.lpx) : '')
