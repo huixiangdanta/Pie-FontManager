@@ -71,7 +71,6 @@
   const newGroup = () => ({ family: '', size: null, lineHeight: null, para: null, ls: null, pad: null, weight: null, bold: false, thin: false, sys: false, sbar: false, numSys: true, sbSize: null, sbWeight: null, sbFamily: '', sbColor: '', sbScale: null, sbShrink: null, sbBold: false, sbThin: false, lang: {} });
   const newFx = () => ({ line: '', lineColor: '', lpos: '', lth: null, loff: null, lbh: null, lpx: null, dsz: '', dpx: null, dgap: null, lround: '', lrad: null, mark: '', markColor: '', grad: '', markColor2: '', round: '', rad: null, mh: null, mpx: null, mwrap: false, open: false });
   const newCx = () => ({ family: '', size: null, weight: null, bold: false, thin: false });
-  /* 特殊格式（正文）：mode = indent 首行缩进 / drop 首字下沉 / hang 首字悬挂 */
   const newFmt = () => ({ mode: '', indent: null, size: null, weight: null, italic: false, color: '', family: '' });
   const newTh = () => ({ family: '', color: '', bg: '', auto: false, size: null, weight: null, sel: '' });
   const UD = { fs: 13, pw: 330, ph: 520, ballTr: 0, ballSize: 44, ballIconSize: 50, panelTr: 0 };
@@ -246,7 +245,7 @@
         s.extSel = typeof o.extSel === 'string' ? o.extSel : '';
         s.th = newTh();
         s.fmt = newFmt();
-        if (o.fmt && typeof o.fmt === 'object') { const t = o.fmt; s.fmt.mode = ['indent', 'drop', 'hang'].includes(t.mode) ? t.mode : ''; s.fmt.family = fixVal(t.family); s.fmt.italic = !!t.italic; s.fmt.color = typeof t.color === 'string' ? t.color : ''; for (const k of ['indent', 'size', 'weight']) s.fmt[k] = (t[k] !== null && t[k] !== '' && Number.isFinite(+t[k])) ? +t[k] : null; }
+        if (o.fmt && typeof o.fmt === 'object') { const t = o.fmt; s.fmt.mode = ['indent', 'drop'].includes(t.mode) ? t.mode : ''; s.fmt.family = fixVal(t.family); s.fmt.italic = !!t.italic; s.fmt.color = typeof t.color === 'string' ? t.color : ''; for (const k of ['indent', 'size', 'weight']) s.fmt[k] = (t[k] !== null && t[k] !== '' && Number.isFinite(+t[k])) ? +t[k] : null; }
         if (o.th && typeof o.th === 'object') { const t = o.th; s.th.family = fixVal(t.family); s.th.auto = !!t.auto; for (const k of ['color', 'bg', 'sel']) s.th[k] = typeof t[k] === 'string' ? t[k] : ''; for (const k of ['size', 'weight']) s.th[k] = (t[k] !== null && t[k] !== '' && Number.isFinite(+t[k])) ? +t[k] : null; }
         s.bdel = Array.isArray(o.bdel) ? o.bdel.filter(k => PRE_MAP[k]) : []; s.lang = (o.lang && typeof o.lang === 'object') ? o.lang : {};
         s.bfams = {}; if (o.bfams && typeof o.bfams === 'object') for (const k of Object.keys(o.bfams)) if (PRE_MAP[k] && Array.isArray(o.bfams[k])) s.bfams[k] = o.bfams[k].filter(x => typeof x === 'string' && x).slice(0, 8);
@@ -978,20 +977,15 @@
       if (k === 'blockquote') sels.push(`${T} blockquote :where(p,span,li)${X}${nsb}`);
       css += `${sels.join(',')}{${wrap(d)}}\n`;
     }
-    /* 特殊格式：只作用在正文（.mes_text）的段落，状态栏不动。首字下沉优先用 initial-letter（精确占 N 行），不支持的浏览器退回浮动写法 */
     { const fm = S.fmt || {};
       if (fm.mode === 'indent') css += `${T}>p${X}${nsb}{text-indent:${fm.indent ?? 2}em!important}\n`;
-      else if (fm.mode) {
-        const b = `${T}>p:first-of-type${X}${nsb}::first-letter`, cap = [], ff = resolveFamily(fm.family);
+      else if (fm.mode === 'drop') {
+        const cap = ['float:left', `font-size:${fm.size ?? 3}em`, 'line-height:1', 'margin:0 .1em 0 0'], ff = resolveFamily(fm.family);
         if (fm.weight != null) cap.push(...weightDecls(fm.weight));
         if (fm.italic) cap.push('font-style:italic');
         if (colOK(fm.color)) cap.push(`color:${fm.color}`, '-webkit-text-fill-color:currentcolor');
         if (ff) cap.push(`font-family:${ff}`);
-        if (fm.mode === 'drop') {
-          const n = fm.size ?? 3, IL = '(initial-letter:2) or (-webkit-initial-letter:2)';
-          css += `@supports ${IL}{${b}{${wrap([`initial-letter:${n}`, `-webkit-initial-letter:${n}`, 'margin:0 .1em 0 0'].concat(cap))}}}\n`;
-          css += `@supports not (${IL}){${b}{${wrap(['float:left', `font-size:${(n * 1.3).toFixed(2)}em`, 'line-height:1', 'margin:0 .1em 0 0'].concat(cap))}}}\n`;
-        } else css += `${b}{${wrap(['float:left', `font-size:${fm.size ?? 2}em`, 'line-height:1', 'margin:0 .12em 0 -1em'].concat(cap))}}\n`;
+        css += `${T}>p:first-of-type:first-of-type:first-of-type${X}${nsb}::first-letter{${wrap(cap)}}\n`;
       } }
     const rp = (S.resetProps || '').split(/[,\s]+/).filter(x => /^-?[a-z][a-z-]*$/.test(x));
     if (rp.length) css += `${T}${xbT},${T} :where(*)${xbT}{${rp.map(p => p + ':unset!important').join(';')}}\n`;
@@ -1973,14 +1967,14 @@
     const sbWeightH = `<div class="fm-prw fm-sbf" data-act="fold" data-k="sbWeight"><span class="fm-pl">状态栏粗细</span><span class="fp">${sumW}</span>${chv(FD.sbWeight)}</div>`;
     const sbWeightB = FD.sbWeight ? '' : sbp('sbWeight', '粗细', g.sbWeight)
       + `<div class="fm-prw"><span class="fm-pl">粗细增强</span>${swH('sbbold', g.sbBold)}</div><div class="fm-prw"><span class="fm-pl">粗细减弱</span>${swH('sbthin', g.sbThin)}</div>`;
-    const FM = S.fmt, fmD = FM.mode === 'drop';
-    const fmtH = S.scope !== 'text' ? '' : `<div class="fm-gh"><span>特殊格式</span></div>` + seg([['indent', '首行缩进'], ['drop', '首字下沉'], ['hang', '首字悬挂']], 'fmmode', FM.mode)
-      + (!FM.mode ? `<div class="fm-card"><div class="fm-sub">三选一，再点一次已选的可取消</div></div>` : FM.mode === 'indent'
+    const FM = S.fmt;
+    const fmtH = S.scope !== 'text' ? '' : `<div class="fm-gh"><span>特殊格式</span></div>` + seg([['indent', '首行缩进'], ['drop', '首字下沉']], 'fmmode', FM.mode)
+      + (!FM.mode ? `<div class="fm-card"><div class="fm-sub">二选一，再点一次已选的可取消</div></div>` : FM.mode === 'indent'
         ? prow('data-fmt="1"', FM, [['indent', '缩进字数', '字']], { indent: 2 }) + `<div class="fm-card"><div class="fm-sub">每一段开头空出指定字数</div></div>`
-        : prow('data-fmt="1"', FM, [['size', fmD ? '下沉行数' : '首字大小', fmD ? '行' : '倍'], ['weight', '首字粗细', '']], { size: fmD ? 3 : 2, weight: '默认' })
+        : prow('data-fmt="1"', FM, [['size', '首字大小', '倍'], ['weight', '首字粗细', '']], { size: 3, weight: '默认' })
           + `<div class="fm-card"><div class="fm-prw"><span class="fm-pl">首字斜体</span>${swH('fmit', FM.italic)}</div><div class="fm-prw" data-fmc="1"><span class="fm-pl">首字颜色</span>${colorCtl(FM.color, '默认', '')}<button class="fm-ib sm" data-act="fmcrs">${IC.reset}</button></div></div>`
           + selRow('data-fmt="1"', FM.family, true, '首字字体')
-          + `<div class="fm-card"><div class="fm-sub">${fmD ? '第一段的首字放大，向下沉入指定行数' : '第一段的首字放大，挂在正文左侧边距里；被截断时可调大正文边距'}</div></div>`);
+          + `<div class="fm-card"><div class="fm-sub">第一段的首字放大并下沉，大小为正文字号的倍数</div></div>`);
     const sw2 = `<div class="fm-card"><div class="fm-prw"><span class="fm-pl">恢复手机系统字体</span>${swH('gsys', g.sys)}</div><div class="fm-sub">开启后强制使用手机系统字体</div></div>
       ${fmtH}
       <div class="fm-card"><div class="fm-prw"><span class="fm-pl">状态栏字体同步</span>${swH('gsbar', g.sbar)}</div><div class="fm-sub">开启后状态栏字体样式跟随修改</div>
