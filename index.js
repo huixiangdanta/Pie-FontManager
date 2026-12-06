@@ -71,6 +71,8 @@
   const newGroup = () => ({ family: '', size: null, lineHeight: null, para: null, ls: null, pad: null, weight: null, bold: false, thin: false, sys: false, sbar: false, numSys: true, sbSize: null, sbWeight: null, sbFamily: '', sbColor: '', sbScale: null, sbShrink: null, sbBold: false, sbThin: false, lang: {} });
   const newFx = () => ({ line: '', lineColor: '', lpos: '', lth: null, loff: null, lbh: null, lpx: null, dsz: '', dpx: null, dgap: null, lround: '', lrad: null, mark: '', markColor: '', grad: '', markColor2: '', round: '', rad: null, mh: null, mpx: null, mwrap: false, open: false });
   const newCx = () => ({ family: '', size: null, weight: null, bold: false, thin: false });
+  /* 特殊格式（正文）：mode = indent 首行缩进 / drop 首字下沉 / hang 首字悬挂 */
+  const newFmt = () => ({ mode: '', indent: null, size: null, weight: null, italic: false, color: '', family: '' });
   const newTh = () => ({ family: '', color: '', bg: '', auto: false, size: null, weight: null, sel: '' });
   const UD = { fs: 13, pw: 330, ph: 520, ballTr: 0, ballSize: 44, ballIconSize: 50, panelTr: 0 };
   const DEFUI = () => ({ bg: 'gray', custom: '#f4f4f5', panel: null, btn: null, pw: null, ph: null, fs: null, fc: '', pf: '', ball: false, ballV: 2, v3: 1, ballHidden: false, ballColor: '', ballFollow: false, ballTr: null, ballSize: null, ballShape: 'circle', ballBorder: true, ballBorderColor: '', ballDot: '', ballDotOff: '', ballDotOn: false, ballDotBorder: true, ballDotBorderColor: '', ballIcon: 'star', ballIconSolid: false, panelTr: null, ballIconSize: null, ballIconColor: '', v5: 1, v6: 1, v7: 1, v8: 1, fold: { builtin: true, mine: false, libMine: false, libBuiltin: true, lang: false, pv: false, pvSaved: false, theme: false, recipe: false, fontList: false, ballShape: true, ballColorSec: true, ballSizeSec: true, ballTrSec: true, ballBorderSec: true, ballDotSec: true, ballIconSec: true, sbSize: true, sbWeight: true } });
@@ -81,7 +83,7 @@
     cx: Object.fromEntries(CKEYS.map(k => [k, newCx()])),
     fonts: [], bfams: {}, bdel: [],
     pv: { lang: 'zh', custom: '', saved: [], pAll: false, src: 'auto', tgt: 'en' },
-    ui: DEFUI(), eye: false, live: false, colorFollow: false, cats: [], bind: {}, recipes: [], use: null, sbarSel: '', extSel: '', th: newTh(), resetProps: '', lastTheme: undefined, fx: Object.fromEntries(STYLE_KEYS.map(k => [k, newFx()])),
+    ui: DEFUI(), eye: false, live: false, colorFollow: false, cats: [], bind: {}, recipes: [], use: null, sbarSel: '', extSel: '', th: newTh(), fmt: newFmt(), resetProps: '', lastTheme: undefined, fx: Object.fromEntries(STYLE_KEYS.map(k => [k, newFx()])),
   });
 
   /* 内置字体：ZeoSeven 网络字体（安卓 / 苹果通用），用到或预览时才加载，字体名自动从样式表里读取并缓存 */
@@ -243,6 +245,8 @@
         s.sbarSel = typeof o.sbarSel === 'string' ? o.sbarSel : '';
         s.extSel = typeof o.extSel === 'string' ? o.extSel : '';
         s.th = newTh();
+        s.fmt = newFmt();
+        if (o.fmt && typeof o.fmt === 'object') { const t = o.fmt; s.fmt.mode = ['indent', 'drop', 'hang'].includes(t.mode) ? t.mode : ''; s.fmt.family = fixVal(t.family); s.fmt.italic = !!t.italic; s.fmt.color = typeof t.color === 'string' ? t.color : ''; for (const k of ['indent', 'size', 'weight']) s.fmt[k] = (t[k] !== null && t[k] !== '' && Number.isFinite(+t[k])) ? +t[k] : null; }
         if (o.th && typeof o.th === 'object') { const t = o.th; s.th.family = fixVal(t.family); s.th.auto = !!t.auto; for (const k of ['color', 'bg', 'sel']) s.th[k] = typeof t[k] === 'string' ? t[k] : ''; for (const k of ['size', 'weight']) s.th[k] = (t[k] !== null && t[k] !== '' && Number.isFinite(+t[k])) ? +t[k] : null; }
         s.bdel = Array.isArray(o.bdel) ? o.bdel.filter(k => PRE_MAP[k]) : []; s.lang = (o.lang && typeof o.lang === 'object') ? o.lang : {};
         s.bfams = {}; if (o.bfams && typeof o.bfams === 'object') for (const k of Object.keys(o.bfams)) if (PRE_MAP[k] && Array.isArray(o.bfams[k])) s.bfams[k] = o.bfams[k].filter(x => typeof x === 'string' && x).slice(0, 8);
@@ -494,7 +498,7 @@
     try { const E = EF || S; GROUPS.forEach(k => add(E.g[k].sbFamily)); GROUPS.forEach(k => add(E.g[k].family)); CKEYS.forEach(k => add(E.cx[k].family)); } catch (x) {}
     try { GROUPS.forEach(k => add(S.g[k].sbFamily)); GROUPS.forEach(k => add(S.g[k].family)); CKEYS.forEach(k => add(S.cx[k].family)); } catch (x) {}
     try { add(S.ui.pf); } catch (x) {}
-    try { add(S.th.family); } catch (x) {}
+    try { add(S.th.family); add(S.fmt.family); } catch (x) {}
     return u;
   }
   function ensureUsed() { const u = usedIds(); S.fonts.forEach(e => { if (lazyKind(e) && u.has(e.id)) ensureMounted(e); }); BI.forEach(e => { if (u.has(e.id)) ensureMounted(e); }); }
@@ -974,6 +978,21 @@
       if (k === 'blockquote') sels.push(`${T} blockquote :where(p,span,li)${X}${nsb}`);
       css += `${sels.join(',')}{${wrap(d)}}\n`;
     }
+    /* 特殊格式：只作用在正文（.mes_text）的段落，状态栏不动。首字下沉优先用 initial-letter（精确占 N 行），不支持的浏览器退回浮动写法 */
+    { const fm = S.fmt || {};
+      if (fm.mode === 'indent') css += `${T}>p${X}${nsb}{text-indent:${fm.indent ?? 2}em!important}\n`;
+      else if (fm.mode) {
+        const b = `${T}>p:first-of-type${X}${nsb}::first-letter`, cap = [], ff = resolveFamily(fm.family);
+        if (fm.weight != null) cap.push(...weightDecls(fm.weight));
+        if (fm.italic) cap.push('font-style:italic');
+        if (colOK(fm.color)) cap.push(`color:${fm.color}`, '-webkit-text-fill-color:currentcolor');
+        if (ff) cap.push(`font-family:${ff}`);
+        if (fm.mode === 'drop') {
+          const n = fm.size ?? 3, IL = '(initial-letter:2) or (-webkit-initial-letter:2)';
+          css += `@supports ${IL}{${b}{${wrap([`initial-letter:${n}`, `-webkit-initial-letter:${n}`, 'margin:0 .1em 0 0'].concat(cap))}}}\n`;
+          css += `@supports not (${IL}){${b}{${wrap(['float:left', `font-size:${(n * 1.3).toFixed(2)}em`, 'line-height:1', 'margin:0 .1em 0 0'].concat(cap))}}}\n`;
+        } else css += `${b}{${wrap(['float:left', `font-size:${fm.size ?? 2}em`, 'line-height:1', 'margin:0 .12em 0 -1em'].concat(cap))}}\n`;
+      } }
     const rp = (S.resetProps || '').split(/[,\s]+/).filter(x => /^-?[a-z][a-z-]*$/.test(x));
     if (rp.length) css += `${T}${xbT},${T} :where(*)${xbT}{${rp.map(p => p + ':unset!important').join(';')}}\n`;
     css += `/*fm-sc ${GROUPS.map(k => (G[k].sbScale == null ? '' : G[k].sbScale) + '/' + (G[k].sbShrink == null ? '' : G[k].sbShrink)).join(',')}*/`;
@@ -1914,7 +1933,7 @@
   let justDragged = false;
   const seg = (items, act, cur) => `<div class="fm-seg">${items.map(([k, n]) => `<span data-act="${act}" data-v="${k}" class="${cur === k ? 'on' : ''}">${n}</span>`).join('')}</div>`;
   const fam1 = v => esc(resolveFamily(v) || 'inherit');
-  const objOf = row => row.dataset.th ? S.th : row.dataset.g ? S.g[row.dataset.g] : S.cx[row.dataset.cx];
+  const objOf = row => row.dataset.fmt ? S.fmt : row.dataset.th ? S.th : row.dataset.g ? S.g[row.dataset.g] : S.cx[row.dataset.cx];
 
   /* 颜色控件：圆形色点（点击取色）+ 无边框色号文字，整体是一个胶囊 */
   const colorCtl = (v, ph, dflt) => { const sh = v || dflt || ''; return `<span class="fm-cc"><label class="fm-dot ${sh ? '' : 'unset'}" ${sh ? `style="background:${esc(sh)}"` : ''}><input type="color" value="${isHex6(sh) ? sh : '#888888'}"></label><input type="text" class="hx" placeholder="${esc(ph || '')}" value="${esc(v)}" autocapitalize="off" autocomplete="off" spellcheck="false"></span>`; };
@@ -1954,7 +1973,16 @@
     const sbWeightH = `<div class="fm-prw fm-sbf" data-act="fold" data-k="sbWeight"><span class="fm-pl">状态栏粗细</span><span class="fp">${sumW}</span>${chv(FD.sbWeight)}</div>`;
     const sbWeightB = FD.sbWeight ? '' : sbp('sbWeight', '粗细', g.sbWeight)
       + `<div class="fm-prw"><span class="fm-pl">粗细增强</span>${swH('sbbold', g.sbBold)}</div><div class="fm-prw"><span class="fm-pl">粗细减弱</span>${swH('sbthin', g.sbThin)}</div>`;
+    const FM = S.fmt, fmD = FM.mode === 'drop';
+    const fmtH = S.scope !== 'text' ? '' : `<div class="fm-gh"><span>特殊格式</span></div>` + seg([['indent', '首行缩进'], ['drop', '首字下沉'], ['hang', '首字悬挂']], 'fmmode', FM.mode)
+      + (!FM.mode ? `<div class="fm-card"><div class="fm-sub">三选一，再点一次已选的可取消</div></div>` : FM.mode === 'indent'
+        ? prow('data-fmt="1"', FM, [['indent', '缩进字数', '字']], { indent: 2 }) + `<div class="fm-card"><div class="fm-sub">每一段开头空出指定字数</div></div>`
+        : prow('data-fmt="1"', FM, [['size', fmD ? '下沉行数' : '首字大小', fmD ? '行' : '倍'], ['weight', '首字粗细', '']], { size: fmD ? 3 : 2, weight: '默认' })
+          + `<div class="fm-card"><div class="fm-prw"><span class="fm-pl">首字斜体</span>${swH('fmit', FM.italic)}</div><div class="fm-prw" data-fmc="1"><span class="fm-pl">首字颜色</span>${colorCtl(FM.color, '默认', '')}<button class="fm-ib sm" data-act="fmcrs">${IC.reset}</button></div></div>`
+          + selRow('data-fmt="1"', FM.family, true, '首字字体')
+          + `<div class="fm-card"><div class="fm-sub">${fmD ? '第一段的首字放大，向下沉入指定行数' : '第一段的首字放大，挂在正文左侧边距里；被截断时可调大正文边距'}</div></div>`);
     const sw2 = `<div class="fm-card"><div class="fm-prw"><span class="fm-pl">恢复手机系统字体</span>${swH('gsys', g.sys)}</div><div class="fm-sub">开启后强制使用手机系统字体</div></div>
+      ${fmtH}
       <div class="fm-card"><div class="fm-prw"><span class="fm-pl">状态栏字体同步</span>${swH('gsbar', g.sbar)}</div><div class="fm-sub">开启后状态栏字体样式跟随修改</div>
       ${sbFont}
       ${sbSizeH}${sbSizeB}${sbWeightH}${sbWeightB}
@@ -2464,9 +2492,9 @@
     /* ----- 选择字体 ----- */
   const presetItems = () => visiblePresets().map(p => ({ val: 'p:' + p[0], name: p[1], css: preFam(p[0]) }));
   const mineItems = () => S.fonts.map(f => ({ val: 'f:' + f.id, name: f.name, css: resolveFamily('f:' + f.id), cat: f.cat || '' }));
-  const tgGet = t => t.t === 'th' ? S.th.family : t.t === 'sb' ? (S.g[t.k].sbFamily || '') : t.t === 'l' ? ((S.g[t.g].lang || {})[t.k] || '') : t.t === 'b' ? (String(S.bind[t.k] || '').startsWith('font:') ? S.bind[t.k].slice(5) : '') : t.t === 'u' ? (S.ui[t.k] || '') : t.t === 'c' ? S.cx[t.k].family : S.g[t.k].family;
-  const tgSet = (t, v) => { if (t.t === 'th') S.th.family = v; else if (t.t === 'sb') S.g[t.k].sbFamily = v; else if (t.t === 'l') { const L = S.g[t.g].lang || (S.g[t.g].lang = {}); if (v) L[t.k] = v; else delete L[t.k]; } else if (t.t === 'b') { if (v) S.bind[t.k] = 'font:' + v; else delete S.bind[t.k]; } else if (t.t === 'u') S.ui[t.k] = v; else if (t.t === 'c') S.cx[t.k].family = v; else S.g[t.k].family = v; };
-  const tgName = t => t.t === 'th' ? '小剧场' : t.t === 'sb' ? '状态栏 · ' + (GNAME[t.k] || '') : t.t === 'l' ? (GNAME[t.g] || '') + ' · ' + ((FLANGS.find(l => l[0] === t.k) || [])[1] || '') + '字体' : t.t === 'b' ? t.k : t.t === 'u' ? '面板字体' : t.t === 'c' ? ((CITEMS.find(c => c[0] === t.k) || [])[1] || '') : GNAME[t.k];
+  const tgGet = t => t.t === 'fm' ? S.fmt.family : t.t === 'th' ? S.th.family : t.t === 'sb' ? (S.g[t.k].sbFamily || '') : t.t === 'l' ? ((S.g[t.g].lang || {})[t.k] || '') : t.t === 'b' ? (String(S.bind[t.k] || '').startsWith('font:') ? S.bind[t.k].slice(5) : '') : t.t === 'u' ? (S.ui[t.k] || '') : t.t === 'c' ? S.cx[t.k].family : S.g[t.k].family;
+  const tgSet = (t, v) => { if (t.t === 'fm') S.fmt.family = v; else if (t.t === 'th') S.th.family = v; else if (t.t === 'sb') S.g[t.k].sbFamily = v; else if (t.t === 'l') { const L = S.g[t.g].lang || (S.g[t.g].lang = {}); if (v) L[t.k] = v; else delete L[t.k]; } else if (t.t === 'b') { if (v) S.bind[t.k] = 'font:' + v; else delete S.bind[t.k]; } else if (t.t === 'u') S.ui[t.k] = v; else if (t.t === 'c') S.cx[t.k].family = v; else S.g[t.k].family = v; };
+  const tgName = t => t.t === 'fm' ? '特殊格式 · 首字' : t.t === 'th' ? '小剧场' : t.t === 'sb' ? '状态栏 · ' + (GNAME[t.k] || '') : t.t === 'l' ? (GNAME[t.g] || '') + ' · ' + ((FLANGS.find(l => l[0] === t.k) || [])[1] || '') + '字体' : t.t === 'b' ? t.k : t.t === 'u' ? '面板字体' : t.t === 'c' ? ((CITEMS.find(c => c[0] === t.k) || [])[1] || '') : GNAME[t.k];
   function fiHTML(it, isCur) {
     const open = pvOpen.has(it.val);
     const isPend = !!(pendPick && pendPick.pk === pick && !S.live && pendPick.val === it.val);
@@ -2739,7 +2767,7 @@
     for (const k of GROUPS) S.g[k] = newGroup();
     S.eye = false; S.colorFollow = false;
     for (const k of CKEYS) { S.colors[k] = ''; S.cx[k] = newCx(); } for (const k of STYLE_KEYS) S.fx[k] = newFx();
-    S.th = newTh();
+    S.th = newTh(); S.fmt = newFmt();
     apply(); save(); render(); toast('已重置字体和颜色样式');
   }
   function doResetAll() {
@@ -2762,7 +2790,7 @@
     if (a === 'tab') { S.tab = t.dataset.v; pick = null; save(); render(true); }
     else if (a === 'scope') { S.scope = t.dataset.v; save(); render(true); }
     else if (a === 'ucsub') { ucSub = t.dataset.v; render(true); }
-    else if (a === 'pick') { pick = t.dataset.th ? { t: 'th', k: 'th' } : t.dataset.sb ? { t: 'sb', k: t.dataset.g } : t.dataset.l ? { t: 'l', k: t.dataset.l, g: t.dataset.lg } : t.dataset.u ? { t: 'u', k: t.dataset.u } : t.dataset.c ? { t: 'c', k: t.dataset.c } : { t: 'g', k: t.dataset.g }; q = ''; pickRet = body.scrollTop; render(true); }
+    else if (a === 'pick') { pick = t.dataset.fmt ? { t: 'fm', k: 'fm' } : t.dataset.th ? { t: 'th', k: 'th' } : t.dataset.sb ? { t: 'sb', k: t.dataset.g } : t.dataset.l ? { t: 'l', k: t.dataset.l, g: t.dataset.lg } : t.dataset.u ? { t: 'u', k: t.dataset.u } : t.dataset.c ? { t: 'c', k: t.dataset.c } : { t: 'g', k: t.dataset.g }; q = ''; pickRet = body.scrollTop; render(true); }
     else if (a === 'pkback') { pendPick = null; pick = null; render(); body.scrollTop = pickRet; }
     else if (a === 'pkreset') { pendPick = null; tgSet(pick, ''); apply(); if (pick.t === 'u') theme(); save(); render(); toast('已恢复默认'); }
     else if (a === 'choose') {
@@ -2839,6 +2867,9 @@
     else if (a === 'cgset') { const k = t.dataset.k, dir = t.dataset.v, g = gParse(S.colors[k]); S.colors[k] = dir ? gBuild(dir, g.dir ? g.c1 : GD1, g.dir ? g.c2 : GD2) : (g.dir ? (g.c1 === GD1 ? '' : g.c1) : g.c1); apply(); save(); render(); }
     else if (a === 'thauto') { S.th.auto = !S.th.auto; apply(); save(); render(); }
     else if (a === 'thcrs') { S.th[t.dataset.k] = ''; apply(); save(); render(); }
+    else if (a === 'fmmode') { S.fmt.mode = S.fmt.mode === t.dataset.v ? '' : t.dataset.v; apply(); save(); render(); }
+    else if (a === 'fmit') { S.fmt.italic = !S.fmt.italic; apply(); save(); render(); }
+    else if (a === 'fmcrs') { S.fmt.color = ''; apply(); save(); render(); }
     else if (a === 'ccrs') { const k = t.closest('[data-c]').dataset.c; S.colors[k] = ''; apply(); save(); render(); }
     else if (a === 'crs') {
       const r = t.closest('[data-c]'), k = r.dataset.c;
@@ -3085,16 +3116,17 @@
     }
     const cc = el.closest('.fm-cc');
     if (cc) {
-      const cr = cc.closest('[data-thc],[data-sbc],[data-fxk],[data-gc2],[data-c],[data-fc],[data-ballc],[data-ballb],[data-balld],[data-balldo],[data-balldb],[data-ballic]'); if (!cr) return;
+      const cr = cc.closest('[data-fmc],[data-thc],[data-sbc],[data-fxk],[data-gc2],[data-c],[data-fc],[data-ballc],[data-ballb],[data-balld],[data-balldo],[data-balldb],[data-ballic]'); if (!cr) return;
       const dot = cc.querySelector('.fm-dot'), sw = cc.querySelector('input[type=color]'), hx = cc.querySelector('input.hx'); let v;
       if (el === sw) { v = sw.value; hx.value = v; }
       else {
         v = hx.value.trim();
-        if (v && !((cr.dataset.c || cr.dataset.fxk || cr.dataset.gc2 || cr.dataset.sbc || cr.dataset.thc) ? P.CSS.supports('color', v) : parseC(v))) return;
+        if (v && !((cr.dataset.c || cr.dataset.fxk || cr.dataset.gc2 || cr.dataset.sbc || cr.dataset.thc || cr.dataset.fmc) ? P.CSS.supports('color', v) : parseC(v))) return;
         if (isHex6(v)) sw.value = v;
       }
       dot.classList.toggle('unset', !v); dot.style.background = v || '';
-      if (cr.dataset.thc) { S.th[cr.dataset.thc] = v; liveApply(el); }
+      if (cr.dataset.fmc) { S.fmt.color = v; liveApply(el); }
+      else if (cr.dataset.thc) { S.th[cr.dataset.thc] = v; liveApply(el); }
       else if (cr.dataset.sbc) { S.g[cr.dataset.sbc].sbColor = v; liveApply(el); }
       else if (cr.dataset.fxk) { S.fx[cr.dataset.fx][FXC[cr.dataset.fxk]] = v; updPvColor(cr.dataset.fx); liveApply(el); }
       else if (cr.dataset.gc2) { const k2 = cr.dataset.gc2, g2 = gParse(S.colors[k2]); if (!v) { dot.classList.remove('unset'); dot.style.background = GD2; } if (g2.dir) S.colors[k2] = gBuild(g2.dir, g2.c1, v || GD2); updPvColor(k2); liveApply(el); }
