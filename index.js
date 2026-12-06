@@ -595,7 +595,6 @@
     const dirty = lgDirty; lgDirty = new Set();
     const all = doc.querySelectorAll('#chat .mes_text'), tail = all.length - 30;
     all.forEach((m, i) => {
-      if (floorHidden(m)) return;
       const prev = lgSig.get(m);
       if (prev !== undefined && i < tail && !dirty.has(m) && prev.endsWith(':' + lgGen)) return;
       const key = (m.textContent || '').length + ':' + lgGen; if (prev === key) return; lgSig.set(m, key);
@@ -898,9 +897,10 @@
   const applySoon = () => { clearTimeout(applyT); applyT = later(() => { applyT = 0; apply(); }, 320); };
 
   /* ========== 实时渲染开关 ==========
-     开启：输入过程中随改随渲染（原来的行为）。
-     关闭（默认）：输入过程中只记下「有改动」，等输入完成（失焦 / 点别处 / 关面板）再统一渲染一次 */
+     开启：随改随渲染。
+     关闭（默认）：输入颜色 / 数值、选择字体时只记下改动，等输入完成（失焦 / 点别处 / 退出选字体页 / 关面板）再渲染 */
   const pend = { a: false, t: false, el: null };
+  let pendPick = null;   /* 实时渲染关闭时：已点选、但还没点「确认」的字体 */
   const liveApply = el => { if (S.live) applySoon(); else { pend.a = true; if (el) pend.el = el; } };
   const liveTheme = el => { if (S.live) theme(); else { pend.t = true; if (el) pend.el = el; } };
   const flushPend = () => {
@@ -914,40 +914,9 @@
     if (!pend.a && !pend.t) return;
     let tg = ev.target; try { tg = ev.composedPath()[0] || tg; } catch (x) {}
     const el = pend.el, cc = el && el.closest ? el.closest('.fm-cc') : null;
-    if (tg === el || (cc && cc.contains(tg))) return;   /* 还在同一个输入框 / 色块里，不算「点别处」 */
+    if (tg === el || (cc && cc.contains(tg))) return;
     flushPend();
   };
-
-  /* ========== 隐藏 / 折叠的楼层：不参与扫描，展开后再补上 ==========
-     判断依据：楼层本身没有版面（display:none 等）。每轮扫描开头统一读一次，避免边写边读造成反复重排 */
-  const HM = new WeakMap(), hidSet = new WeakSet(), sysSeen = new WeakSet(), sysVis = new WeakSet();
-  let hidIO = null;
-  try {
-    hidIO = new P.IntersectionObserver(es => {
-      const add = [];
-      for (const e of es) {
-        const m = e.target, sys = m.getAttribute('is_system') === 'true';
-        if (!e.isIntersecting) { if (sys) { sysVis.delete(m); HM.set(m, true); } continue; }
-        if (sys) sysVis.add(m); else { try { hidIO.unobserve(m); } catch (x) {} hidSet.delete(m); }
-        HM.set(m, false);
-        try { const mt = m.querySelector('.mes_text'); if (mt) lgDirty.add(mt); } catch (x) {}
-        add.push(m);
-      }
-      if (add.length) { try { inSoon(add); } catch (x) {} }
-    });
-  } catch (x) {}
-  function scanHidden() {
-    doc.querySelectorAll('#chat .mes').forEach(m => {
-      const sys = m.getAttribute('is_system') === 'true';   /* /hide 隐藏的楼层：酒馆会给它加 is_system="true" */
-      let h = m.getClientRects().length === 0;
-      if (sys) {
-        if (hidIO && !sysSeen.has(m)) { sysSeen.add(m); try { hidIO.observe(m); } catch (x) {} }
-        h = h || !sysVis.has(m);   /* 隐藏楼层只有滚动到屏幕里才处理 */
-      } else if (h && hidIO && !hidSet.has(m)) { hidSet.add(m); try { hidIO.observe(m); } catch (x) {} }
-      HM.set(m, h);
-    });
-  }
-  const floorHidden = n => { try { const m = n && n.closest && n.closest('.mes'); return !!(m && HM.get(m) === true); } catch (x) { return false; } };
 
   /* ========== 强制覆盖：行内 !important 字体 + 同源 iframe 里的字体 ========== */
   const chainOf = el => {
@@ -1001,7 +970,7 @@
     } else list = doc.querySelectorAll(SEL);
     list.forEach(n => {
       try {
-        if (n.closest('#fm-panel,#fm-btn,#fm-wand') || n.hasAttribute('data-fm-tp') || floorHidden(n)) return;
+        if (n.closest('#fm-panel,#fm-btn,#fm-wand') || n.hasAttribute('data-fm-tp')) return;
         let saved = {}; const raw = n.getAttribute('data-fm-ov');
         if (raw) { try { saved = JSON.parse(raw); } catch (x) {} if (!saved || typeof saved !== 'object') saved = {}; }
         const want = S.enabled ? valsFor(n) : null;
@@ -1037,7 +1006,7 @@
   async function iframeFix() {
     if (ifrBusy) return; ifrBusy = true;
     try {
-      const frames = [...doc.querySelectorAll('#chat iframe')].filter(f => !floorHidden(f));
+      const frames = [...doc.querySelectorAll('#chat iframe')];
       for (const f of frames) {
         let d = null; try { d = f.contentDocument; } catch (x) {}
         if (!d || !d.head) continue;
@@ -1068,7 +1037,7 @@
     if (sbDirty) { doc.querySelectorAll('[data-fm-sb]').forEach(e => { const l = e.getAttribute('data-fm-sb'); if (l && l !== '-') l.split(',').forEach(p => e.style.removeProperty(p)); e.removeAttribute('data-fm-sb'); }); sbDirty = false; }
     if (!S.enabled || !EF) return;
     let roots = [];
-    try { roots = [...doc.querySelectorAll(SBS)].filter(e => e.tagName !== 'IFRAME' && !e.hasAttribute('data-fm-sb') && !(e.parentElement && e.parentElement.closest(SBS)) && !e.closest('#fm-panel') && !floorHidden(e)); } catch (x) { return; }
+    try { roots = [...doc.querySelectorAll(SBS)].filter(e => e.tagName !== 'IFRAME' && !e.hasAttribute('data-fm-sb') && !(e.parentElement && e.parentElement.closest(SBS)) && !e.closest('#fm-panel')); } catch (x) { return; }
     const todo = [];
     for (const e of roots) {
       const ch = chainOf(e), key = ch[0], g = VALS[key];
@@ -1104,7 +1073,7 @@
     if (scDirty) { doc.querySelectorAll('[data-fm-sc]').forEach(scRestore); scGen++; scDirty = false; }
     if (!S.enabled || !EF || !GROUPS.some(k => EF.g[k].sbScale != null || EF.g[k].sbShrink != null)) return;
     let roots;
-    try { roots = [...doc.querySelectorAll(SBS)].filter(e => !SC_SKIP.has(e.tagName) && !(e.parentElement && e.parentElement.closest(SBS)) && !e.closest('#fm-panel') && !floorHidden(e)); } catch (x) { return; }
+    try { roots = [...doc.querySelectorAll(SBS)].filter(e => !SC_SKIP.has(e.tagName) && !(e.parentElement && e.parentElement.closest(SBS)) && !e.closest('#fm-panel')); } catch (x) { return; }
     for (const root of roots) {
       const g0 = EF.g, gk = chainOf(root).find(k => g0[k].sbScale != null || g0[k].sbShrink != null), k = gk ? (g0[gk].sbScale != null ? g0[gk].sbScale : 1 / g0[gk].sbShrink) : null;
       const all = root.getElementsByTagName('*'), sig = scGen + '|' + k + '|' + all.length;
@@ -1170,7 +1139,6 @@
     const roots = full ? null : [...inRoots];
     fullNext = false; inRoots.clear();
     const t0 = P.performance.now();
-    try { scanHidden(); } catch (x) {}
     try { inlineFix(roots); } catch (x) {} try { lgFix(); } catch (x) {} try { sbFix(); } catch (x) {} try { sbScaleFix(); } catch (x) {} try { iframeFix(); } catch (x) {} try { topFix(); } catch (x) {}
     inCost = P.performance.now() - t0; lastRun = Date.now();
   }
@@ -2141,8 +2109,7 @@
     const iconIn = icons + uirow('ballIconSize', '大小') + crow('data-ballic', '颜色', U.ballIconColor, bcl.icon, 'balliccrs', bcl.icon);
     const pfRow = `<div class="fm-sel" data-act="pick" data-u="pf"><span class="fl">字体</span><span class="fp" style="font-family:${fam1(U.pf)}">${esc(U.pf ? fontName(U.pf) : '系统默认')}</span>${IC.chevR}</div>`;
     return `<div class="fm-lb">渲染</div>
-      <div class="fm-card"><div class="fm-prw"><span class="fm-pl">实时渲染</span>${swH('livesw', !!S.live)}</div>
-</div>
+      <div class="fm-card"><div class="fm-prw"><span class="fm-pl">实时渲染</span>${swH('livesw', !!S.live)}</div></div>
       <div class="fm-lb">面板颜色</div>
       <div class="fm-card"><div class="fm-bgs">${bgs.map(([k, n, c]) => `<div class="fm-bgo ${U.bg === k ? 'on' : ''}" data-act="bg" data-v="${k}"><div class="sq" style="background:${c}"></div>${n}</div>`).join('')}</div>
       ${U.bg === 'custom' ? `<div class="fm-c" style="border-top:1px solid var(--line)"><span class="fm-pl">自定义颜色</span><label class="fm-dot" style="background:${esc(U.custom)};width:2em;height:2em"><input type="color" id="fm-bgc" value="${U.custom}"></label></div>` : ''}</div>
@@ -2185,11 +2152,11 @@
     let eid = '';
     if (open && it.val.startsWith('p:')) { const b = BI.get(it.val.slice(2)); if (b) { eid = b.id; ensureMounted(b); } }
     else if (open && it.val.startsWith('f:')) { const f = S.fonts.find(x => x.id === it.val.slice(2)); if (f) { eid = f.id; if (lazyKind(f) && !loaded.has(f.id)) ensureMounted(f); } }
-    return `<div class="fm-fi ${isCur ? 'sel' : ''} ${open ? 'open' : ''}"><div class="fm-fr" data-act="choose" data-val="${esc(it.val)}"><span class="nm">${esc(it.name)}</span>${isCur ? IC.check : ''}${eyeBtn('pvt', open, it.val)}</div>
+    return `<div class="fm-fi ${isCur ? 'sel' : ''} ${open ? 'open' : ''}"><div class="fm-fr" data-act="choose" data-val="${esc(it.val)}"><span class="nm">${esc(it.name)}</span>${isCur ? IC.check : ''}${isCur && pendPick && pendPick.pk === pick && !S.live ? '<button data-act="pkok" style="margin-left:.4em;padding:.25em .8em;border:0;border-radius:999px;background:var(--acc);color:var(--on);font-size:.9em;flex-shrink:0">确认</button>' : ''}${eyeBtn('pvt', open, it.val)}</div>
       ${open ? `<div class="fm-pvt" data-pv="1" data-fv="${esc(it.val)}" style="font-family:${esc(it.css || 'inherit')}">${esc(sampleText())}</div>${errs.get(eid) ? `<div class="fm-li-st bad">${esc(errs.get(eid))}</div>` : ''}` : ''}</div>`;
   }
   function fontListHTML() {
-    const cur = tgGet(pick), kw = q.trim().toLowerCase();
+    const cur = (pendPick && pendPick.pk === pick && !S.live) ? pendPick.val : tgGet(pick), kw = q.trim().toLowerCase();
     const pres = presetItems(), mine = mineItems();
     const match = it => !kw || it.name.toLowerCase().includes(kw);
     let h = '';
@@ -2475,13 +2442,14 @@
     else if (a === 'scope') { S.scope = t.dataset.v; save(); render(true); }
     else if (a === 'ucsub') { ucSub = t.dataset.v; render(true); }
     else if (a === 'pick') { pick = t.dataset.sb ? { t: 'sb', k: t.dataset.g } : t.dataset.l ? { t: 'l', k: t.dataset.l, g: t.dataset.lg } : t.dataset.u ? { t: 'u', k: t.dataset.u } : t.dataset.c ? { t: 'c', k: t.dataset.c } : { t: 'g', k: t.dataset.g }; q = ''; pickRet = body.scrollTop; render(true); }
-    else if (a === 'pkback') { pick = null; render(); body.scrollTop = pickRet; }
-    else if (a === 'pkreset') { tgSet(pick, ''); apply(); if (pick.t === 'u') theme(); save(); render(); toast('已恢复默认'); }
+    else if (a === 'pkback') { pendPick = null; pick = null; render(); body.scrollTop = pickRet; }
+    else if (a === 'pkreset') { pendPick = null; tgSet(pick, ''); apply(); if (pick.t === 'u') theme(); save(); render(); toast('已恢复默认'); }
     else if (a === 'choose') {
       const isU = pick.t === 'u', pk = pick, val = t.dataset.val;
-      const go = () => { tgSet(pk, val); apply(); if (isU) theme(); save(); render(); };
+      const go = () => { if (S.live) { tgSet(pk, val); apply(); if (isU) theme(); save(); render(); } else { pendPick = { pk, val }; render(); } };
       if (pk.t === 'b' && S.bind[pk.k] && S.bind[pk.k] !== 'font:' + val) ask('更换绑定', '是否确认更换绑定？', '确认', false, go); else go();
     }
+    else if (a === 'pkok') { const p = pendPick; if (!p) return; pendPick = null; tgSet(p.pk, p.val); apply(); if (p.pk.t === 'u') theme(); save(); render(); toast('已应用'); }
     else if (a === 'pvt') { const k = t.dataset.key; pvOpen.has(k) ? pvOpen.delete(k) : pvOpen.add(k); $('#fm-flist').innerHTML = fontListHTML(); }
     else if (a === 'bpv') { const k = t.dataset.val; pvOpen.has(k) ? pvOpen.delete(k) : pvOpen.add(k); refreshB(); }
     else if (a === 'bdel') {
@@ -2608,7 +2576,7 @@
       theme(); updBall(); applySize(); keepInView(); keepBall(); save(); render();
     }
     else if (a === 'fcrs') { S.ui.fc = ''; theme(); save(); render(); }
-    else if (a === 'livesw') { S.live = !S.live; if (S.live) flushPend(); save(); render(); toast(S.live ? '实时渲染已开启' : '实时渲染已关闭，改完点其他地方后才渲染'); }
+    else if (a === 'livesw') { S.live = !S.live; if (S.live) { flushPend(); pendPick = null; } save(); render(); toast(S.live ? '实时渲染已开启' : '实时渲染已关闭'); }
     else if (a === 'ballsw') {
       if (S.ui.ball && S.ui.ballHidden) S.ui.ballHidden = false; else { S.ui.ball = !S.ui.ball; S.ui.ballHidden = false; }
       updBall(); keepBall(); save(); render();
@@ -2962,7 +2930,7 @@
     put(panel, pp, p.x, p.y); render();
   }
   function closePanel() {
-    flushPend();
+    flushPend(); pendPick = null;
     panel.style.display = 'none';
     try { const ae = SR.activeElement; if (ae && ae.blur) ae.blur(); } catch (e) {}
   }
@@ -3226,7 +3194,7 @@
 
   const cleanup = () => {
     dead = true;
-    clearTimeout(applyT); clearTimeout(updT); clearTimeout(saveT); clearTimeout(toastT); clearTimeout(warmT); clearTimeout(wandT); clearTimeout(extT); clearInterval(themeT); clearInterval(ifrT); clearTimeout(inT); clearTimeout(ballTapT); try { mo && mo.disconnect(); } catch (x) {} try { hidIO && hidIO.disconnect(); } catch (x) {}
+    clearTimeout(applyT); clearTimeout(updT); clearTimeout(saveT); clearTimeout(toastT); clearTimeout(warmT); clearTimeout(wandT); clearTimeout(extT); clearInterval(themeT); clearInterval(ifrT); clearTimeout(inT); clearTimeout(ballTapT); try { mo && mo.disconnect(); } catch (x) {}
     P.removeEventListener('resize', onResize);
     try { if (schemeMq) { if (schemeMq.removeEventListener) schemeMq.removeEventListener('change', followKick); else if (schemeMq.removeListener) schemeMq.removeListener(followKick); } doc.removeEventListener('visibilitychange', onVisFollow); P.removeEventListener('pageshow', followKick); P.removeEventListener('focus', followKick); } catch (x) {}
     doc.removeEventListener('pointerdown', onOutDown, true); doc.removeEventListener('pointerup', onOutUp, true); doc.removeEventListener('pointercancel', onOutCancel, true);
