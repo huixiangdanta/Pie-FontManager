@@ -66,8 +66,8 @@
   const CKEYS = CITEMS.map(c => c[0]);
   const STYLE_ITEMS = CITEMS.filter(c => c[0] !== 'text');
   const STYLE_KEYS = STYLE_ITEMS.map(c => c[0]);
-  const newGroup = () => ({ family: '', size: null, lineHeight: null, para: null, ls: null, weight: null, bold: false, thin: false, sys: false, sbar: false, numSys: true, sbSize: null, sbWeight: null, sbFamily: '', sbColor: '', sbScale: null, sbShrink: null, sbBold: false, sbThin: false, lang: {} });
-  const newFx = () => ({ line: '', lineColor: '', lpos: '', lth: null, loff: null, lround: '', lrad: null, mark: '', markColor: '', grad: '', markColor2: '', round: '', rad: null, mwrap: false });
+  const newGroup = () => ({ family: '', size: null, lineHeight: null, para: null, ls: null, pad: null, weight: null, bold: false, thin: false, sys: false, sbar: false, numSys: true, sbSize: null, sbWeight: null, sbFamily: '', sbColor: '', sbScale: null, sbShrink: null, sbBold: false, sbThin: false, lang: {} });
+  const newFx = () => ({ line: '', lineColor: '', lpos: '', lth: null, loff: null, lround: '', lrad: null, mark: '', markColor: '', grad: '', markColor2: '', round: '', rad: null, mwrap: false, open: false });
   const newCx = () => ({ family: '', size: null, weight: null, bold: false, thin: false });
   const UD = { fs: 13, pw: 330, ph: 520, ballTr: 0, ballSize: 44, ballIconSize: 50, panelTr: 0 };
   const DEFUI = () => ({ bg: 'gray', custom: '#f4f4f5', panel: null, btn: null, pw: null, ph: null, fs: null, fc: '', pf: '', ball: false, ballV: 2, v3: 1, ballHidden: false, ballColor: '', ballFollow: false, ballTr: null, ballSize: null, ballShape: 'circle', ballBorder: true, ballBorderColor: '', ballDot: '', ballDotOff: '', ballDotOn: false, ballDotBorder: true, ballDotBorderColor: '', ballIcon: 'star', ballIconSolid: false, panelTr: null, ballIconSize: null, ballIconColor: '', v5: 1, v6: 1, v7: 1, v8: 1, fold: { builtin: true, mine: false, libMine: false, libBuiltin: true, lang: false, pv: false, pvSaved: false, theme: false, recipe: false, fontList: false, ballShape: true, ballColorSec: true, ballSizeSec: true, ballTrSec: true, ballBorderSec: true, ballDotSec: true, ballIconSec: true, sbSize: true, sbWeight: true } });
@@ -253,7 +253,7 @@
       const f = s.fx[k], pick = (v, arr) => arr.includes(v) ? v : '', num = v => (typeof v === 'number' && isFinite(v)) ? v : null;
       f.line = pick(f.line, ['', 'none', 'solid', 'double', 'wavy', 'dashed', 'ddash', 'dotted', 'ddot', 'dotmark', 'box', 'dbox']); f.lround = pick(f.lround, ['', 'sq', 'rd']); f.lrad = num(f.lrad); f.lpos = pick(f.lpos, ['', 'under', 'over', 'through', 'both']);
       f.mark = pick(f.mark, ['', 'none', 'full', 'half', 'third', 'upper']); f.grad = pick(f.grad, ['', 'h', 'v']); f.round = pick(f.round, ['', 'sq', 'rd']);
-      f.lth = num(f.lth); f.loff = num(f.loff); f.rad = num(f.rad); f.mwrap = !!f.mwrap;
+      f.lth = num(f.lth); f.loff = num(f.loff); f.rad = num(f.rad); f.mwrap = !!f.mwrap; f.open = !!f.open;
       for (const c of ['lineColor', 'markColor', 'markColor2']) if (typeof f[c] !== 'string') f[c] = '';
     }
     for (const k of CKEYS) { s.cx[k].family = fixVal(s.cx[k].family); s.cx[k].bold = !!s.cx[k].bold; s.cx[k].thin = !!s.cx[k].thin && !s.cx[k].bold; }
@@ -304,9 +304,10 @@
     ['lineHeight', '行高', ''],
     ['para', '段间距', 'px'],
     ['ls', '字间距', 'px'],
+    ['pad', '左右边距', 'px'],
   ];
   const CXPARAMS = PARAMS.filter(p => p[0] === 'size' || p[0] === 'weight');
-  const PDEF = { size: 16, lineHeight: 1.5, para: 0, ls: 0, weight: 400 };
+  const PDEF = { size: 16, lineHeight: 1.5, para: 0, ls: 0, pad: 0, weight: 400 };
   const UIP = [['fs', '字号'], ['pw', '宽度'], ['ph', '高度']];
   const UNIT = { panelTr: '%', fs: 'px', pw: 'px', ph: 'px', ballTr: '%', ballSize: 'px', ballIconSize: '%' };
   const RNG = { panelTr: [1, 70], fs: [10, 24], pw: [260, 640], ph: [300, 1000], ballTr: [1, 90], ballSize: [24, 96], ballIconSize: [20, 90] };
@@ -700,7 +701,7 @@
       layers.push({ img: `radial-gradient(circle closest-side,${col} 90%,transparent 100%)`, pos: over ? '0 0' : '0 100%', size: `1em ${dia}px`, rep: 'repeat-x' });
       d.push('text-decoration-line:none', 'border-top:0', 'border-bottom:0', `padding-${over ? 'top' : 'bottom'}:${off0 + dia}px`);
     } else if (f.line === 'box' || f.line === 'dbox') {
-      d.push('text-decoration-line:none', `border:${th}px ${f.line === 'box' ? 'solid' : 'dashed'} ${col}`, 'padding-left:.25em', 'padding-right:.25em', '-webkit-box-decoration-break:clone', 'box-decoration-break:clone');
+      d.push('text-decoration-line:none', `border:${th}px ${f.line === 'box' ? 'solid' : 'dashed'} ${col}`, 'padding-left:.25em', 'padding-right:.25em', `-webkit-box-decoration-break:${f.open ? 'slice' : 'clone'}`, `box-decoration-break:${f.open ? 'slice' : 'clone'}`);   /* 不全闭合：换行时只在整段的开头 / 结尾有左右边框，中间几行不封口 */
       if (f.lround === 'sq') d.push('border-radius:0'); else if (f.lround === 'rd') d.push(`border-radius:${f.lrad == null ? 6 : f.lrad}px`);
     }
     let mk = null;
@@ -725,7 +726,7 @@
     if (all.length) {
       if (mk || f.mark === 'none') d.push(`background:${all.map(l => `${l.img} ${l.pos} / ${l.size} ${l.rep}`).join(',')}`);
       else d.push(`background-image:${all.map(l => l.img).join(',')}`, `background-position:${all.map(l => l.pos).join(',')}`, `background-size:${all.map(l => l.size).join(',')}`, `background-repeat:${all.map(l => l.rep).join(',')}`);
-      d.push('-webkit-box-decoration-break:clone', 'box-decoration-break:clone');
+      { const bd = f.open && (f.line === 'box' || f.line === 'dbox') ? 'slice' : 'clone'; d.push(`-webkit-box-decoration-break:${bd}`, `box-decoration-break:${bd}`); }
       if (mk && f.mwrap && (f.line === 'box' || f.line === 'dbox')) d.push(`background-origin:${all.map(l => l === mk ? 'border-box' : 'padding-box').join(',')}`);
       if (top) { const cl = all.map(l => l.clip || 'border-box').join(','); d.push(`-webkit-background-clip:${cl}`, `background-clip:${cl}`); }
     } else if (f.mark === 'none') d.push('background:none');
@@ -844,6 +845,9 @@
     if (TX.size != null) css += `${T}{--mainFontSize:${TX.size}px!important}\n`;
     if (ownS(G.user)) css += grp(uM, `${R} #chat .mes[is_user="true"] .mes_text`, { sbar: G.user.sbar, textBase: true });
     if (ownS(G.char)) css += grp(cM, `${R} #chat .mes:not([is_user="true"]) .mes_text`, { sbar: G.char.sbar, textBase: true });
+    /* 左右边距：每一页只管自己那一层（不跟随、不叠加）；User / Char 的边距覆盖正文的 */
+    { const pd = (g, b) => (g && g.pad != null) ? `${b}${X}{padding-left:${g.pad}px!important;padding-right:${g.pad}px!important}\n` : '';
+      css += pd(G.global, `${R} body`) + pd(G.chat, `${R} #chat`) + pd(G.text, `${R} #chat .mes_text`) + pd(G.user, `${R} #chat .mes[is_user="true"] .mes_text`) + pd(G.char, `${R} #chat .mes:not([is_user="true"]) .mes_text`); }
     /* 状态栏自己的字号 / 粗细：默认不跟随，填了才单独生效 */
     const sbs = (key, base) => { const g = G[key], d = []; { const sf = sbFamOf(key); if (sf) d.push(`font-family:${sf}`); } if (colOK(g.sbColor)) d.push(`color:${g.sbColor}`, '-webkit-text-fill-color:currentcolor'); if (g.sbSize != null) d.push(`font-size:${g.sbSize}px`); if (g.sbWeight != null) d.push(...weightDecls(g.sbWeight)); d.push(...boostDecls({ weight: g.sbWeight, bold: g.sbBold, thin: g.sbThin }, thinC)); return d.length ? `${base} :is(${SBS})${X},${base} :is(${SBS}) :where(*)${X}{${wrap(d)}}\n` : ''; };
     css += sbs('global', `${R} body`) + sbs('chat', `${R} #chat`) + sbs('text', `${R} #chat .mes_text`) + sbs('user', `${R} #chat .mes[is_user="true"]`) + sbs('char', `${R} #chat .mes:not([is_user="true"])`);
@@ -1683,7 +1687,7 @@
     const lo = f.line && f.line !== 'none', mo = f.mark && f.mark !== 'none', fr = f.line === 'box' || f.line === 'dbox';
     const c1 = `<div class="fm-card" style="margin-top:.7em">` + fxLab('划线', 'line') + chips(FXL, 'line', f.line)
       + fxDim(lo, fxT('位置') + chips(FXP, 'lpos', f.lpos) + fxNum(k, 'lth', '线条粗细', '1px', f.lth) + fxNum(k, 'loff', '与文字距离', ['ddash', 'ddot', 'dotmark'].includes(f.line) ? '0px' : '3px', f.loff) + fxCol(k, 'line', '线条颜色', f.lineColor, '跟随文字')
-        + (fr ? fxT('边角') + chips(FXR, 'lround', f.lround) + (f.lround === 'rd' ? fxNum(k, 'lrad', '圆角大小', '6px', f.lrad) : '') : '')) + `</div>`;
+        + (fr ? fxT('边角') + chips(FXR, 'lround', f.lround) + (f.lround === 'rd' ? fxNum(k, 'lrad', '圆角大小', '6px', f.lrad) : '') + `<div class="fm-prw"><span class="fm-pl">全闭合</span>${swH('lopen', !f.open)}</div>` : '')) + `</div>`;
     const c2 = `<div class="fm-card" style="margin-top:.5em">` + fxLab('涂色', 'mark') + chips(FXM, 'mark', f.mark)
       + fxDim(mo, fxT('样式') + chips(FXG, 'grad', f.grad) + fxCol(k, 'mark', f.grad ? '渐变起点色' : '涂色颜色', f.markColor, '默认灰', FXDEF) + (f.grad ? fxCol(k, 'mark2', '渐变终点色', f.markColor2, '默认白', '#ffffff') : '')
         + `<div class="fm-prw"><span class="fm-pl">包裹划线</span>${swH('mwrap', f.mwrap)}</div>` + fxT('边角') + chips(FXR, 'round', f.round) + (f.round === 'rd' ? fxNum(k, 'rad', '圆角大小', '6px', f.rad) : '')) + `</div>`;
@@ -2613,11 +2617,12 @@
     else if (a === 'balldocrs') { S.ui.ballDotOff = ''; theme(); save(); render(); }
     else if (a === 'balliccrs') { S.ui.ballIconColor = ''; theme(); save(); render(); }
 
+    else if (a === 'lopen') { const k = t.closest('.fm-ci').dataset.c; S.fx[k].open = !S.fx[k].open; apply(); save(); render(); }
     else if (a === 'mwrap') { const k = t.closest('.fm-ci').dataset.c; S.fx[k].mwrap = !S.fx[k].mwrap; apply(); save(); render(); }
     else if (a === 'fxset') { const k = t.closest('.fm-ci').dataset.c; S.fx[k][t.dataset.f] = t.dataset.v; apply(); save(); render(); }
     else if (a === 'fxrs') {
       const k = t.closest('.fm-ci').dataset.c, f = S.fx[k], n = newFx();
-      const ks = t.dataset.w === 'line' ? ['line', 'lineColor', 'lpos', 'lth', 'loff', 'lround', 'lrad'] : ['mark', 'markColor', 'grad', 'markColor2', 'round', 'rad', 'mwrap'];
+      const ks = t.dataset.w === 'line' ? ['line', 'lineColor', 'lpos', 'lth', 'loff', 'lround', 'lrad', 'open'] : ['mark', 'markColor', 'grad', 'markColor2', 'round', 'rad', 'mwrap'];
       ks.forEach(x => f[x] = n[x]); apply(); save(); render();
     }
     else if (a === 'fxcrs') { const r = t.closest('[data-fxk]'); S.fx[r.dataset.fx][FXC[r.dataset.fxk]] = ''; apply(); save(); render(); }
