@@ -677,9 +677,8 @@
   const sbFamOf = k => { const f = resolveFamily(((EF || S).g[k] || {}).sbFamily), l = gStack((VALS[k] || {}).lang); return f && l ? l + ',' + f : f; };
   const colOK = c => { try { return !!c && P.CSS.supports('color', c); } catch (e) { return false; } };
   const FXC = { line: 'lineColor', mark: 'markColor', mark2: 'markColor2' };
-  let FXLS = 0;
+  const fxTextCol = () => { try { const e = doc.querySelector('#chat .mes_text') || doc.body; const c = P.getComputedStyle(e).color; return /^rgba?\(/.test(c) ? c.replace(/\s+/g, '') : '#808080'; } catch (x) { return '#808080'; } };
   const fxDecls = (k, f, top) => {
-    try { const gg = (EF && EF.g && (EF.g[k] && EF.g[k].ls != null ? EF.g[k] : EF.g.global)) || null; FXLS = gg && Number.isFinite(+gg.ls) && gg.ls != null ? +gg.ls : 0; } catch (x) { FXLS = 0; }
     const d = [], layers = [], padT = [], padB = [], padX = [];
     const th = f.lth || 1, off = f.loff == null ? 3 : f.loff, col = f.lineColor || (top ? top.c1 : 'currentColor');
     const pos = f.lpos || (k === 'del' ? 'through' : 'under');
@@ -687,7 +686,7 @@
     const over = pos === 'over', thru = pos === 'through';
     const isBox = f.line === 'box' || f.line === 'dbox';
     const rngOn = f.lpx != null && Number.isFinite(f.lpx);       /* 设置了左右范围：单实线 / 双实线 / 虚线 / 点线改用底纹来画（原生下划线没法调长短） */
-    const native = ['solid', 'double', 'wavy', 'dashed', 'dotted'].includes(f.line) && (f.line === 'wavy' || !rngOn);
+    const native = ['solid', 'double', 'wavy', 'dashed', 'dotted'].includes(f.line) && !rngOn;
     let extT = '0px', extB = '0px';                              /* 划线占用的上 / 下方空间：涂色「包裹划线」时要延伸到这里 */
     const mx = a => a.length === 1 ? a[0] : `max(${a.join(',')})`;
     /* 用底纹画线。左右范围：正数向外扩（加左右 padding），负数向里缩（缩短底纹） */
@@ -696,6 +695,15 @@
       const gap = kind === 'double' ? th : th + 1, n = two ? 2 : 1, step = th + gap, Ht = n * th + (n - 1) * gap;
       const rx = rngOn ? f.lpx : 0, iX = Math.max(0, -rx), pX = Math.max(0, rx);
       const W = iX ? `calc(100% - ${2 * iX}px)` : '100%';
+      if (kind === 'wavy') {
+        const p = Math.max(4, th * 3), cy = th / 2 + p / 2, Hw = p + th, cc = col === 'currentColor' ? fxTextCol() : col;
+        const svg = `<svg xmlns='http://www.w3.org/2000/svg'><defs><pattern id='w' width='${2 * p}' height='${Hw}' patternUnits='userSpaceOnUse'><path d='M0 ${cy} Q ${p / 2} ${cy - p / 2 - th / 2} ${p} ${cy} T ${2 * p} ${cy}' fill='none' stroke='${cc}' stroke-width='${th}'/></pattern></defs><rect width='100%' height='${Hw}' fill='url(#w)'/></svg>`;
+        const y = thru ? '50%' : over ? '0px' : '100%';
+        layers.push({ img: `url("data:image/svg+xml,${encodeURIComponent(svg)}")`, pos: `${iX}px ${thru ? `calc(50% - ${Hw / 2}px)` : y}`, size: `${W} ${Hw}px`, rep: 'no-repeat' });
+        if (!thru) { const sp = fudge ? `max(0px,calc(${offEff + Hw}px - .2em))` : `${offEff + Hw}px`; if (over) { padT.push(sp); extT = sp; } else { padB.push(sp); extB = sp; } }
+        if (pX) padX.push(pX + 'px');
+        return;
+      }
       const dashK = kind === 'dashed' || kind === 'ddash', dotK = kind === 'dotted' || kind === 'ddot';
       const dash = Math.max(4, th * 4), hole = Math.max(3, th * 3);
       for (let i = 0; i < n; i++) {
@@ -713,7 +721,7 @@
     else if (native) {
       d.push('border-bottom:0', `text-decoration-line:${dec}`, `text-decoration-style:${f.line}`, `text-decoration-thickness:${th}px`, `text-underline-offset:${off}px`, 'text-decoration-skip-ink:none');
       if (f.lineColor) d.push(`text-decoration-color:${f.lineColor}`);
-    } else if (['solid', 'double', 'dashed', 'dotted'].includes(f.line)) {
+    } else if (['solid', 'double', 'dashed', 'dotted', 'wavy'].includes(f.line)) {
       d.push('text-decoration-line:none', 'border-top:0', 'border-bottom:0');
       lineGeo(f.line, off, true);
     } else if (f.line === 'ddash' || f.line === 'ddot') {
@@ -722,12 +730,12 @@
     } else if (f.line === 'dotmark') {
       /* 着重点：用底纹画圆点（每个字一个），不用浏览器自带的 text-emphasis，所以不会撑大行高。
          点的大小 dpx、点与文字距离 dgap、下方 / 上方留白 loff 都只改内边距，不影响行高 */
-      const D = Math.max(0.5, f.dpx != null ? f.dpx : ({ s: 3, l: 8 }[f.dsz] || 5)), gap = f.dgap == null ? 2 : f.dgap, ex = Math.max(0, f.loff || 0);
-      const tot = gap + D, pad = Math.max(0, tot) + ex, tile = `calc(1em + ${FXLS}px)`;
+      const D = Math.max(0.5, f.dpx != null ? f.dpx : ({ s: 3, l: 8 }[f.dsz] || 5)), gap = f.dgap == null ? 2 : f.dgap, ex = 0;
+      const tot = gap + D, pad = Math.max(0, tot) + ex, tile = 'calc(1em + var(--fm-ls,0px))';
       const img = `radial-gradient(circle at .5em 50%,${col} ${+(D / 2 - 0.5).toFixed(2)}px,transparent ${+(D / 2).toFixed(2)}px)`;
       d.push('text-decoration-line:none', 'border-top:0', 'border-bottom:0');
-      if (over) { padT.push(pad + 'px'); layers.push({ img, pos: `0 ${ex + Math.max(0, -tot)}px`, size: `${tile} ${D}px`, rep: 'repeat-x' }); }
-      else { padB.push(pad + 'px'); layers.push({ img, pos: `0 calc(100% + ${Math.min(0, tot) - ex}px)`, size: `${tile} ${D}px`, rep: 'repeat-x' }); }
+      if (over) { padT.push(pad + 'px'); extT = pad + 'px'; layers.push({ img, pos: `0 ${ex + Math.max(0, -tot)}px`, size: `${tile} ${D}px`, rep: 'repeat-x' }); }
+      else { padB.push(pad + 'px'); extB = pad + 'px'; layers.push({ img, pos: `0 calc(100% + ${Math.min(0, tot) - ex}px)`, size: `${tile} ${D}px`, rep: 'repeat-x' }); }
     } else if (isBox) {
       const rx = f.lpx == null ? 2 : f.lpx, ry = Number(f.lbh) || 0;
       d.push('text-decoration-line:none');
@@ -779,10 +787,11 @@
     if (all.length) {
       if (mk || f.mark === 'none') d.push(`background:${all.map(l => `${l.img} ${l.pos} / ${l.size} ${l.rep}`).join(',')}`);
       else d.push(`background-image:${all.map(l => l.img).join(',')}`, `background-position:${all.map(l => l.pos).join(',')}`, `background-size:${all.map(l => l.size).join(',')}`, `background-repeat:${all.map(l => l.rep).join(',')}`);
-      { const negL = f.line && !['none', 'wavy', 'dotmark'].includes(f.line) && f.lpx != null && f.lpx < 0, negM = f.mark && f.mark !== 'none' && f.mpx != null && f.mpx < 0; const bd = (f.open && isBox) || negL || negM ? 'slice' : 'clone'; d.push(`-webkit-box-decoration-break:${bd}`, `box-decoration-break:${bd}`); }
+      { const negL = !isBox && f.line && !['none', 'dotmark'].includes(f.line) && f.lpx != null && f.lpx < 0, negM = f.mark && f.mark !== 'none' && f.mpx != null && f.mpx < 0; const bd = (f.open && isBox) || negL || negM ? 'slice' : 'clone'; d.push(`-webkit-box-decoration-break:${bd}`, `box-decoration-break:${bd}`); }
       if (mk) d.push(`background-origin:${all.map(l => l === mk ? mkOrg : 'padding-box').join(',')}`);
       if (top) { const cl = all.map(l => l.clip || 'border-box').join(','); d.push(`-webkit-background-clip:${cl}`, `background-clip:${cl}`); }
     } else if (f.mark === 'none') d.push('background:none');
+    if (isBox && !all.length) { const bd = f.open ? 'slice' : 'clone'; d.push(`-webkit-box-decoration-break:${bd}`, `box-decoration-break:${bd}`); }
     return d;
   };
   /* 当前实际生效的设置：主题绑定的配方 / 字体 > 手动「使用」的配方 > 你自己的设置（配方只是临时叠加，不会改动你自己的设置） */
@@ -826,7 +835,7 @@
       const a = [];
       if (g.size != null) a.push(`font-size:${g.size}px`);
       if (g.lineHeight != null) a.push(`line-height:${g.lineHeight}`);
-      if (g.ls != null) a.push(`letter-spacing:${g.ls}px`);
+      if (g.ls != null) a.push(`letter-spacing:${g.ls}px`, `--fm-ls:${g.ls}px`);
       const wd = (g.weight != null ? weightDecls(g.weight) : []).concat(boostDecls(g, thinC));
       const act = !!fam || g.weight != null || g.bold || g.thin;
       const rs = ['-webkit-text-stroke:0', 'text-shadow:none', 'font-variation-settings:normal', 'font-stretch:normal', 'font-synthesis:weight style small-caps', 'font-optical-sizing:auto', 'font-kerning:auto', 'font-feature-settings:normal', 'font-variant:normal', 'font-size-adjust:none', 'paint-order:normal', '-webkit-text-fill-color:currentcolor', 'text-rendering:auto', '-webkit-font-smoothing:auto'];
@@ -1745,13 +1754,13 @@
   const FXS = [['', '默认'], ['s', '小'], ['l', '大']];
   const fxBlock = (k, f) => {
     const lo = f.line && f.line !== 'none', mo = f.mark && f.mark !== 'none', fr = f.line === 'box' || f.line === 'dbox', dm = f.line === 'dotmark';
-    const rng = ['solid', 'double', 'dashed', 'dotted', 'ddash', 'ddot', 'box', 'dbox'].includes(f.line);
+    const rng = ['solid', 'double', 'wavy', 'dashed', 'dotted', 'ddash', 'ddot', 'box', 'dbox'].includes(f.line);
     const c1 = `<div class="fm-card" style="margin-top:.7em">` + fxLab('划线', 'line') + chips(FXL, 'line', f.line)
       + fxDim(lo, fxT('位置') + chips(FXP, 'lpos', f.lpos)
-        + (dm ? fxNum(k, 'dpx', '点的大小', '5px', f.dpx) + fxNum(k, 'dgap', '点与文字距离', '2px', f.dgap) + fxNum(k, 'loff', '下方留白', '0px', f.loff)
-          : fxNum(k, 'lth', '线条粗细', '1px', f.lth) + fxNum(k, 'loff', '与文字距离', ['ddash', 'ddot'].includes(f.line) ? '0px' : '3px', f.loff))
+        + (dm ? fxNum(k, 'dpx', '点的大小', '5px', f.dpx) + fxNum(k, 'dgap', '点与文字距离', '2px', f.dgap)
+          : fxNum(k, 'lth', '线条粗细', '1px', f.lth) + (fr ? '' : fxNum(k, 'loff', '与文字距离', ['ddash', 'ddot'].includes(f.line) ? '0px' : '3px', f.loff)))
         + (fr ? fxNum(k, 'lbh', '框上下高度', '0px', f.lbh) : '')
-        + (rng ? fxNum(k, 'lpx', fr ? '框左右宽度' : '线条左右宽度', fr ? '2px' : '0px', f.lpx) : '')
+        + (rng ? fxNum(k, 'lpx', fr ? '框左右宽度' : '线条宽度', fr ? '2px' : '0px', f.lpx) : '')
         + fxCol(k, 'line', '线条颜色', f.lineColor, '跟随文字')
         + (fr ? fxT('边角') + chips(FXR, 'lround', f.lround) + (f.lround === 'rd' ? fxNum(k, 'lrad', '圆角大小', '6px', f.lrad) : '') + `<div class="fm-prw"><span class="fm-pl">全闭合</span>${swH('lopen', !f.open)}</div>` : '')) + `</div>`;
     const c2 = `<div class="fm-card" style="margin-top:.5em">` + fxLab('涂色', 'mark') + chips(FXM, 'mark', f.mark)
@@ -2238,7 +2247,7 @@
     let eid = '';
     if (open && it.val.startsWith('p:')) { const b = BI.get(it.val.slice(2)); if (b) { eid = b.id; ensureMounted(b); } }
     else if (open && it.val.startsWith('f:')) { const f = S.fonts.find(x => x.id === it.val.slice(2)); if (f) { eid = f.id; if (lazyKind(f) && !loaded.has(f.id)) ensureMounted(f); } }
-    return `<div class="fm-fi ${isCur || isPend ? 'sel' : ''} ${open ? 'open' : ''}"><div class="fm-fr" data-act="choose" data-val="${esc(it.val)}"><span class="nm">${esc(it.name)}</span>${isCur ? IC.check : ''}${isPend ? '<button data-act="pkok" style="margin-left:.4em;padding:.25em .8em;border:0;border-radius:999px;background:var(--acc);color:var(--on);font-size:.9em;flex-shrink:0">应用</button>' : ''}${eyeBtn('pvt', open, it.val)}</div>
+    return `<div class="fm-fi ${isCur || isPend ? 'sel' : ''} ${open ? 'open' : ''}"><div class="fm-fr" data-act="choose" data-val="${esc(it.val)}"><span class="nm">${esc(it.name)}</span>${isCur ? IC.check : ''}${(isPend || (open && !S.live && !isCur)) ? `<button data-act="pkok" data-val="${esc(it.val)}" style="margin-left:.4em;padding:.25em .8em;border:0;border-radius:999px;background:var(--acc);color:var(--on);font-size:.9em;flex-shrink:0">应用</button>` : ''}${eyeBtn('pvt', open, it.val)}</div>
       ${open ? `<div class="fm-pvt" data-pv="1" data-fv="${esc(it.val)}" style="font-family:${esc(it.css || 'inherit')}">${esc(sampleText())}</div>${errs.get(eid) ? `<div class="fm-li-st bad">${esc(errs.get(eid))}</div>` : ''}` : ''}</div>`;
   }
   function fontListHTML() {
@@ -2535,7 +2544,7 @@
       const go = () => { if (S.live) { tgSet(pk, val); apply(); if (isU) theme(); save(); render(); } else { pendPick = { pk, val }; render(); } };
       if (pk.t === 'b' && S.bind[pk.k] && S.bind[pk.k] !== 'font:' + val) ask('更换绑定', '是否确认更换绑定？', '确认', false, go); else go();
     }
-    else if (a === 'pkok') { const p = pendPick; if (!p) return; pendPick = null; tgSet(p.pk, p.val); apply(); if (p.pk.t === 'u') theme(); save(); render(); toast('已应用'); }
+    else if (a === 'pkok') { const dv = t.dataset.val; const p = (pendPick && (!dv || pendPick.val === dv)) ? pendPick : (dv && pick ? { pk: pick, val: dv } : null); if (!p) return; pendPick = null; tgSet(p.pk, p.val); apply(); if (p.pk.t === 'u') theme(); save(); render(); toast('已应用'); }
     else if (a === 'pvt') { const k = t.dataset.key; pvOpen.has(k) ? pvOpen.delete(k) : pvOpen.add(k); $('#fm-flist').innerHTML = fontListHTML(); }
     else if (a === 'bpv') { const k = t.dataset.val; pvOpen.has(k) ? pvOpen.delete(k) : pvOpen.add(k); refreshB(); }
     else if (a === 'bdel') {
