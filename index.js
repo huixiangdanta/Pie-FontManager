@@ -19,6 +19,8 @@
   const gBuild = (dir, c1, c2) => `linear-gradient(${dir === 'v' ? 180 : 90}deg,${c1},${c2})`;
   const gDecls = g => ['color:transparent', `background-image:${gBuild(g.dir, g.c1, g.c2)}`, '-webkit-background-clip:text', 'background-clip:text', '-webkit-box-decoration-break:clone', 'box-decoration-break:clone'];
   const GD1 = '#000000', GD2 = '#d3d3d3';
+  /* 小剧场「文字颜色自动适应背景」：浅底用深字（d），深底用浅字（l） */
+  const THC = { d: '#1f1f1f', l: '#f4f4f4' };
   const gPvO = v => { const g = gParse(v); return `color:${g.dir ? g.c1 : (v || 'inherit')}`; };
   const gPv = v => { const g = gParse(v); return g.dir ? `color:transparent;background-image:${gBuild(g.dir, g.c1, g.c2)};-webkit-background-clip:text;background-clip:text` : `color:${v || 'inherit'}`; };
 
@@ -938,7 +940,7 @@
       if (d.length) css += `${R} #chat .mes_text ${TM}${X},${R} #chat .mes_text ${TM} :where(*)${X}{${wrap(d)}}\n`;
       /* 伪元素（::before / ::after 里的文字）也一起改 */
       { const pd = d.filter(x => /^(font-family|font-weight|font-synthesis|color|-webkit-text-fill-color)/.test(x)); if (pd.length) css += `${R} #chat .mes_text ${TM}${X}::before,${R} #chat .mes_text ${TM}${X}::after,${R} #chat .mes_text ${TM} :where(*)${X}::before,${R} #chat .mes_text ${TM} :where(*)${X}::after{${wrap(pd)}}\n`; }
-      if (th.auto) css += `${R} #chat .mes_text ${TM}[data-fm-thc]${X},${R} #chat .mes_text ${TM}[data-fm-thc] :where(*)${X}{color:var(--fm-thc)!important;-webkit-text-fill-color:currentcolor!important}\n`;
+      if (th.auto) for (const k in THC) { const b = `${R} #chat .mes_text ${`[data-fm-thc="${k}"]`.repeat(4)}${X}`; css += `${b},${b}::before,${b}::after{color:${THC[k]}!important;-webkit-text-fill-color:currentcolor!important}\n`; }
       if (colOK(th.bg)) css += `${R} #chat .mes_text [data-fm-thb][data-fm-thb][data-fm-thb][data-fm-thb]${X}{background:${th.bg}!important}\n`;
     }
     let C = EF.colors;
@@ -997,18 +999,27 @@
   const INITB = new Set(doc.body ? [...doc.body.children] : []);
   /* 小剧场：预设自带、通常在角色回复末尾的模块。自动识别 class / id / 标签名里带 theater、theatre、剧场 的块，
      以及标题（summary）里带「剧场」的折叠块；识别不准时可在颜色页填自定义选择器 */
-  const TH_SEL = '.mes_text 小剧场,.mes_text theater,.mes_text theatre,.mes_text [class*="theater" i],.mes_text [class*="theatre" i],.mes_text [class*="剧场"],.mes_text [id*="theater" i],.mes_text [id*="theatre" i],.mes_text [id*="剧场"],.mes_text details';
+  const TH_BASE = '小剧场,theater,theatre,[class*="theater" i],[class*="theatre" i],[class*="剧场"],[id*="theater" i],[id*="theatre" i],[id*="剧场"]';
   const thOn = () => { const t = S.th; return !!(t && (t.family || t.color || t.bg || t.auto || t.size != null || t.weight != null)); };
   let THCS = '';
   const thSelOK = () => { const x = ((S.th && S.th.sel) || '').trim(); if (!x) return ''; try { doc.querySelector(x); return x; } catch (e) { return ''; } };
-  const thQ = () => TH_SEL + (THCS ? ',' + THCS : '');
+  const TH_Q = TH_BASE + ',details';
+  const thQ = () => TH_Q + (THCS ? ',' + THCS : '');
+  const thQM = () => '.mes_text :is(' + TH_Q + ')' + (THCS ? ',' + THCS : '');
   const thHit = e => {
     try {
       if (THCS && e.matches(THCS)) return true;
-      if (!e.matches(TH_SEL)) return false;
       if (e.tagName === 'DETAILS') { const sm = e.querySelector(':scope > summary'); return /剧场|theat(er|re)/i.test((sm && sm.textContent) || ''); }
-      return true;
+      return e.matches(TH_BASE);
     } catch (x) { return false; }
+  };
+  /* iframe 里的小剧场：外面看不到 iframe 里的 class / id，要进到里面找；找不到时，开头文字带「剧场」的整个 iframe 当作小剧场 */
+  const thIn = d => {
+    try {
+      const r = [...d.querySelectorAll(thQ())].filter(thHit);
+      if (!r.length && d.body && /剧场|theat(er|re)/i.test(d.body.textContent.replace(/\s+/g, '').slice(0, 30))) return [d.body];
+      return r;
+    } catch (x) { return []; }
   };
   /* 背景颜色要加在小剧场里面的 HTML 模块上（内嵌页面 / 正文块），不是加在外面的小剧场条目上 */
   function thBgMark(r) {
@@ -1023,8 +1034,8 @@
   function mkTh(n) {
     try {
       const rs = [];
-      if (thHit(n)) rs.push(n);
-      n.querySelectorAll(thQ()).forEach(e => { if (thHit(e)) rs.push(e); });
+      if (n.matches(thQM()) && thHit(n)) rs.push(n);
+      n.querySelectorAll(thQM()).forEach(e => { if (thHit(e)) rs.push(e); });
       const up = n.closest && n.closest('[data-fm-th]'); if (up && !rs.includes(up)) rs.push(up);
       rs.forEach(r => { r.setAttribute('data-fm-th', '1'); thBgMark(r); });
     } catch (e) {}
@@ -1033,35 +1044,60 @@
     THCS = thSelOK();
     if (!S.enabled || !thOn()) { doc.querySelectorAll('[data-fm-th]').forEach(e => e.removeAttribute('data-fm-th')); doc.querySelectorAll('[data-fm-thb]').forEach(e => e.removeAttribute('data-fm-thb')); return; }
     const want = new Set();
-    try { doc.querySelectorAll(thQ()).forEach(e => { if (thHit(e)) want.add(e); }); } catch (e) {}
+    try { doc.querySelectorAll(thQM()).forEach(e => { if (thHit(e)) want.add(e); }); } catch (e) {}
     doc.querySelectorAll('[data-fm-th]').forEach(e => { if (!want.has(e)) e.removeAttribute('data-fm-th'); });
     want.forEach(e => { e.setAttribute('data-fm-th', '1'); });
     doc.querySelectorAll('[data-fm-thb]').forEach(e => e.removeAttribute('data-fm-thb'));
     want.forEach(thBgMark);
   }
-  /* 文字颜色自动适应背景：逐个小剧场读出它实际的背景色（自己设了背景色就用设的），按明暗在深色 / 浅色字里选一个 */
-  function thEffBg(el) {
-    let e = el;
-    while (e && e.nodeType === 1) { const c = parseC(P.getComputedStyle(e).backgroundColor); if (c && c[3] > 0.5) return c; e = e.parentElement; }
-    return null;
-  }
-  function thAutoCol(root) {
-    const th = S.th; let bg = null;
-    if (th.bg && colOK(th.bg)) { const sp = doc.createElement('span'); sp.style.color = th.bg; doc.body.appendChild(sp); bg = parseC(P.getComputedStyle(sp).color); sp.remove(); }
-    if (!bg) {
-      const t = root.hasAttribute('data-fm-thb') ? root : (root.querySelector('[data-fm-thb]') || root);
-      if (t.tagName === 'IFRAME') {
-        try { const w = t.contentWindow, d = t.contentDocument; for (const e of [d.body, d.documentElement]) { if (!e) continue; const c = parseC(w.getComputedStyle(e).backgroundColor); if (c && c[3] > 0.5) { bg = c; break; } } } catch (x) {}
+  /* 文字颜色自动适应背景：逐个「有文字的元素」读出它实际看到的背景（自己的背景色 / 渐变，没有就往上一层层找，半透明会叠加），
+     浅底用深字、深底用浅字。结果写成 data-fm-thc 标记，由样式表上色（iframe 里同理） */
+  const relL = c => { const f = v => (v /= 255) <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; return 0.2126 * f(c[0]) + 0.7152 * f(c[1]) + 0.0722 * f(c[2]); };
+  const gAvg = s => { const a = (String(s).match(/rgba?\([^)]*\)/g) || []).map(parseC).filter(c => c && c[3] > 0.5); return a.length ? [0, 1, 2].map(i => a.reduce((t, c) => t + c[i], 0) / a.length) : null; };
+  const thEff = (win, base) => {
+    const cache = new Map();
+    const eff = e => {
+      if (!e || e.nodeType !== 1) return base;
+      let r = cache.get(e); if (r) return r;
+      const cs = win.getComputedStyle(e);
+      let c = parseC(cs.backgroundColor), a = c ? c[3] : 0;
+      if (!(a > 0)) { c = gAvg(cs.backgroundImage); a = c ? 1 : 0; }
+      r = a <= 0 ? eff(e.parentElement) : a >= 0.98 ? c : mixA(eff(e.parentElement), c, a);
+      cache.set(e, r); return r;
+    };
+    return eff;
+  };
+  const thClr = d => {
+    try {
+      d.querySelectorAll('[data-fm-thc]').forEach(e => e.removeAttribute('data-fm-thc'));
+      d.querySelectorAll('[data-fm-tco]').forEach(e => { e.style.setProperty('color', e.getAttribute('data-fm-tco'), 'important'); e.removeAttribute('data-fm-tco'); });
+    } catch (x) {}
+  };
+  function thTint(roots, win, eff) {
+    roots.forEach(r => [r, ...r.querySelectorAll('*')].forEach(e => {
+      let w = '';
+      if (!/^(SCRIPT|STYLE|NOSCRIPT|TEMPLATE|IFRAME)$/.test(e.tagName) && (/^(INPUT|TEXTAREA|SELECT|BUTTON)$/.test(e.tagName) || [...e.childNodes].some(n => n.nodeType === 3 && n.nodeValue.trim()))) {
+        const cs = win.getComputedStyle(e);
+        if (!/text/.test(cs.webkitBackgroundClip || cs.backgroundClip)) w = relL(eff(e)) > 0.195 ? 'd' : 'l';   /* 0.195：深 / 浅两种字色对比度相等的分界 */
       }
-      if (!bg) bg = thEffBg(t);
-    }
-    if (!bg) bg = parseC((followVars() || {}).bg || '#ffffff') || [255, 255, 255, 1];
-    return lumA(bg) > 0.55 ? '#1f1f1f' : '#f4f4f4';
+      if (w) { if (e.getAttribute('data-fm-thc') !== w) e.setAttribute('data-fm-thc', w); } else if (e.hasAttribute('data-fm-thc')) e.removeAttribute('data-fm-thc');
+      /* 元素自己写死了行内 !important 颜色：样式表压不过，直接改写（原值记下，关闭时还原） */
+      if (w && e.style && e.style.getPropertyPriority('color') === 'important' && e.style.getPropertyValue('color') !== THC[w]) {
+        if (!e.hasAttribute('data-fm-tco')) e.setAttribute('data-fm-tco', e.style.getPropertyValue('color'));
+        e.style.setProperty('color', THC[w], 'important');
+      }
+    }));
   }
+  let thTinted = false;
   function thAuto() {
-    const roots = doc.querySelectorAll('[data-fm-th]');
-    if (!S.enabled || !S.th || !S.th.auto) { roots.forEach(r => { if (r.hasAttribute('data-fm-thc')) { r.removeAttribute('data-fm-thc'); r.style.removeProperty('--fm-thc'); } }); return; }
-    roots.forEach(r => { try { const c = thAutoCol(r); if (r.style.getPropertyValue('--fm-thc') !== c) r.style.setProperty('--fm-thc', c); if (!r.hasAttribute('data-fm-thc')) r.setAttribute('data-fm-thc', '1'); } catch (x) {} });
+    if (!(S.enabled && S.th && S.th.auto)) { if (thTinted) { thClr(doc); thTinted = false; } return; }
+    thTinted = true;
+    const base = parseC((followVars() || {}).bg || '#ffffff') || [255, 255, 255, 1], eff = thEff(P, base);
+    doc.querySelectorAll('[data-fm-thc]').forEach(e => { if (!e.closest('[data-fm-th]')) e.removeAttribute('data-fm-thc'); });
+    doc.querySelectorAll('[data-fm-th]').forEach(r => {
+      const sig = ifrGen + '|' + r.getElementsByTagName('*').length + '|' + r.textContent.length + '|' + eff(r.parentElement);
+      if (r.__fmTs !== sig) { r.__fmTs = sig; thTint([r], P, eff); }
+    });
   }
   let EXTCS = '', mkSig = '';
   const extSelOK = () => { const x = (S.extSel || '').trim(); if (!x) return ''; try { doc.querySelector(x); return x; } catch (e) { return ''; } };
@@ -1175,22 +1211,10 @@
     return ['global'];
   };
   const isSb = el => { try { return !!(el.closest && el.closest('[data-fm-sbm]')); } catch (x) { return false; } };
-  const famFor = el => {
-    const ch = chainOf(el);
-    if (isSb(el)) { for (const k of ch) if ((EF || S).g[k].sbar) return FAMS[k] || ''; return ''; }
-    return FAMS[ch[0]] || '';
-  };
+  const thVals = () => { const th = S.th, o = {}, f = resolveFamily(th.family); if (f) o['font-family'] = f; if (th.size != null) o['font-size'] = th.size + 'px'; if (th.weight != null) o['font-weight'] = String(th.weight); return o; };
   const valsFor = el => {
     let v = valsFor0(el);
-    if (S.enabled && thOn()) {
-      try {
-        if (el.closest && el.closest('[data-fm-th]')) {
-          const th = S.th, o = {}, f = resolveFamily(th.family);
-          if (f) o['font-family'] = f; if (th.size != null) o['font-size'] = th.size + 'px'; if (th.weight != null) o['font-weight'] = String(th.weight);
-          if (Object.keys(o).length) v = Object.assign({}, v || {}, o);
-        }
-      } catch (x) {}
-    }
+    try { if (S.enabled && thOn() && el.closest && el.closest('[data-fm-th]')) { const o = thVals(); if (Object.keys(o).length) v = Object.assign({}, v || {}, o); } } catch (x) {}
     return v;
   };
   const valsFor0 = el => {
@@ -1268,47 +1292,59 @@
   async function iframeFix() {
     if (ifrBusy) return; ifrBusy = true;
     try {
-      const frames = [...doc.querySelectorAll('#chat iframe')];
-      for (const f of frames) {
+      const th = S.enabled && thOn() ? S.th : null, auto = !!(th && th.auto), tv = th ? thVals() : {};
+      const fixC = th && !th.auto && colOK(th.color) ? th.color : '', bg = th && colOK(th.bg) ? th.bg : '';
+      const base = parseC((followVars() || {}).bg || '#ffffff') || [255, 255, 255, 1];
+      const NF = ':not(.fa):not([class*="fa-"])';
+      const dc = o => Object.entries(o).map(([p, v]) => `${p}:${v}!important`).join(';') + (o['font-family'] ? ';-webkit-text-stroke:0!important;text-shadow:none!important;font-variation-settings:normal!important' : '');
+      for (const f of doc.querySelectorAll('#chat iframe')) {
+        /* 加载监听放在最前面：iframe 刚建好、里面还是空白页时也要挂上，否则要等好几秒才会改到字体 */
+        if (!f.dataset.fmL) { f.dataset.fmL = '1'; f.addEventListener('load', () => { try { inSoon(); } catch (x) {} }); }
         let d = null; try { d = f.contentDocument; } catch (x) {}
         if (!d || !d.head) continue;
-        if (!f.dataset.fmL) { f.dataset.fmL = '1'; f.addEventListener('load', () => { try { inSoon(); } catch (x) {} }); }
-        let st = d.getElementById('fm-ifr-style');
-        const vals0 = S.enabled ? valsFor(f) : null;
-        const inTh = !!(S.enabled && thOn() && f.closest && f.closest('[data-fm-th]'));
-        const thRoot = inTh ? f.closest('[data-fm-th]') : null;
-        const autoC = (inTh && S.th.auto && thRoot) ? thRoot.style.getPropertyValue('--fm-thc') : '';
-        const thx = inTh ? { color: autoC || (!S.th.auto && colOK(S.th.color) ? S.th.color : ''), bg: colOK(S.th.bg) ? S.th.bg : '' } : null;
-        const hasX = !!(thx && (thx.color || thx.bg));
-        const fam = (vals0 && vals0['font-family']) || '';
-        if ((!vals0 || !Object.keys(vals0).length) && !hasX) { if (st) st.remove(); f.__fmSig = ''; continue; }
-        const vals = Object.assign({}, vals0 || {});
-        if (thx && thx.color) { vals.color = thx.color; vals['-webkit-text-fill-color'] = 'currentcolor'; }
-        const sig = fam + '|' + JSON.stringify(vals) + '|' + (thx ? thx.bg : '') + '|' + S.fonts.length + '|' + ifrGen;
-        const cnt = d.getElementsByTagName('*').length;
-        if (st && f.__fmSig === sig && f.__fmCnt === cnt) continue;
-        const ids = new Set(); const m = fam.match(/FM-[a-z0-9]+/g) || [];
+        const st = d.getElementById('fm-ifr-style'), key = d.getElementsByTagName('*').length + '|' + ifrGen + '|' + S.fonts.length;
+        if (f.__fmK === key && (!f.__fmY || st)) continue;
+        const vals0 = S.enabled ? valsFor(f) : null, inTh = !!(th && f.closest('[data-fm-th]'));
+        const inner = th && !inTh ? thIn(d) : [], roots = inTh ? [d.body] : inner;
+        const vals = Object.assign({}, vals0 || {}), sv = {};
+        if (inTh && fixC) { vals.color = fixC; vals['-webkit-text-fill-color'] = 'currentcolor'; }
+        if (inner.length) { Object.assign(sv, tv); if (fixC) { sv.color = fixC; sv['-webkit-text-fill-color'] = 'currentcolor'; } }
+        const nv = Object.keys(vals).length, ns = Object.keys(sv).length, tint = auto && roots.length > 0;
+        d.querySelectorAll('[data-fm-ith]').forEach(e => e.removeAttribute('data-fm-ith'));
+        if (!nv && !ns && !tint && !(roots.length && bg)) {
+          if (st) st.remove(); if (f.__fmTc) { thClr(d); f.__fmTc = 0; }
+          f.__fmK = key; f.__fmY = 0; continue;
+        }
+        inner.forEach(e => e.setAttribute('data-fm-ith', '1'));
+        const fam = (vals['font-family'] || '') + (sv['font-family'] || ''), m = fam.match(/FM-[a-z0-9]+/g) || [];
         let css = '';
         for (const e of S.fonts) { if (e.kind === 'css' || e.kind === 'html' ? famOf(e).some(n => fam.includes(`"${n}"`)) : m.includes(e.family)) css += await fontCssFor(e) + '\n'; }
         for (const e of BI.values()) { if (famOf(e).some(n => fam.includes(`"${n}"`))) css += await fontCssFor(e) + '\n'; }
         if (fam.includes('FM-L-')) css += LANGCSS + '\n';
         if (fam.includes('FM-num')) css += NUMFACE + '\n';
+        /* @import 必须排在所有规则前面，多个字体拼在一起时把它们统一提到最前，否则后面的会被浏览器丢掉 */
+        const imps = []; css = css.replace(/@import url\("(?:[^"\\]|\\.)*"\);/g, x => (imps.push(x), ''));
         /* 规则放进最先声明的 @layer：带 !important 时先声明的层压过页面里所有样式表（不管选择器多具体） */
         let rules = '';
-        const NI = inTh ? '' : ':not(i)', decl = Object.entries(vals).map(([p, v]) => `${p}:${v}!important`).join(';') + (fam ? ';-webkit-text-stroke:0!important;text-shadow:none!important;font-variation-settings:normal!important' : '');
-        if (Object.keys(vals).length) {
-          rules += `html body,html body :where(*):not(.fa):not([class*="fa-"])${NI}{${decl}}`;
-          if (inTh) rules += `html body :where(*):not(.fa):not([class*="fa-"])::before,html body :where(*):not(.fa):not([class*="fa-"])::after{${decl}}`;
+        if (nv) { rules += `html body,html body :where(*)${NF}${inTh ? '' : ':not(i)'}{${dc(vals)}}`; if (inTh) rules += `html body :where(*)${NF}::before,html body :where(*)${NF}::after{${dc(vals)}}`; }
+        if (inTh && bg) rules += `html,html body{background:${bg}!important}`;
+        if (inner.length) {
+          const b = 'html [data-fm-ith][data-fm-ith]';
+          if (ns) rules += `${b}${NF},${b} :where(*)${NF},${b}::before,${b}::after,${b} :where(*)${NF}::before,${b} :where(*)${NF}::after{${dc(sv)}}`;
+          if (bg) rules += `${b}{background:${bg}!important}`;
         }
-        if (thx && thx.bg) rules += `html,html body{background:${thx.bg}!important}`;
-        if (rules) css += `@layer fmtop{${rules}}`;
-        css = '@layer fmtop;\n' + css;
+        if (tint) for (const k in THC) { const b = `html ${`[data-fm-thc="${k}"]`.repeat(2)}${NF}`; rules += `${b},${b}::before,${b}::after{color:${THC[k]}!important;-webkit-text-fill-color:currentcolor!important}`; }
+        css = '@layer fmtop;\n' + imps.join('') + css + (rules ? `@layer fmtop{${rules}}` : '');
         /* 页面里元素自己写死的行内样式（带 !important 的字体 / 字号 / 粗细 / 颜色）样式表压不过，直接改写 */
-        if (inTh) { try { d.querySelectorAll('[style]').forEach(e => { if (e.style.getPropertyValue('font')) e.style.removeProperty('font'); for (const p of ['font-family', 'font-size', 'font-weight', 'color']) if (vals[p] && e.style.getPropertyValue(p)) e.style.setProperty(p, vals[p], 'important'); }); } catch (x) {} }
-        if (!st) { st = d.createElement('style'); st.id = 'fm-ifr-style'; d.head.appendChild(st); }
-        if (st.textContent !== css) st.textContent = css;
-        if (d.head.firstChild !== st) d.head.insertBefore(st, d.head.firstChild);
-        f.__fmSig = sig; f.__fmCnt = cnt;
+        if (roots.length) {
+          const iv = inTh ? vals : sv, els = inTh ? [...d.querySelectorAll('[style]')] : inner.flatMap(r => [r, ...r.querySelectorAll('[style]')]);
+          els.forEach(e => { if (!e.style) return; if (e.style.getPropertyValue('font')) e.style.removeProperty('font'); for (const p of ['font-family', 'font-size', 'font-weight', 'color']) if (iv[p] && e.style.getPropertyValue(p)) e.style.setProperty(p, iv[p], 'important'); });
+        }
+        let sty = st; if (!sty) { sty = d.createElement('style'); sty.id = 'fm-ifr-style'; d.head.appendChild(sty); }
+        if (sty.textContent !== css) sty.textContent = css;
+        if (d.head.firstChild !== sty) d.head.insertBefore(sty, d.head.firstChild);
+        if (tint) { const w = f.contentWindow; thTint(roots, w, thEff(w, thEff(P, base)(f))); f.__fmTc = 1; } else if (f.__fmTc) { thClr(d); f.__fmTc = 0; }
+        f.__fmK = d.getElementsByTagName('*').length + '|' + ifrGen + '|' + S.fonts.length; f.__fmY = 1;
       }
     } catch (x) {} finally { ifrBusy = false; }
   }
@@ -1933,9 +1969,9 @@
   function thCardHTML() {
     const T0 = S.th;
     return `<div class="fm-gh"><span>小剧场</span></div>`
+      + `<div class="fm-card"><div class="fm-prw"><span class="fm-pl">文字颜色自动适应背景</span>${swH('thauto', T0.auto)}</div></div>`
       + `<div class="fm-card"><div class="fm-prw" data-thc="bg"><span class="fm-pl">背景颜色</span>${colorCtl(T0.bg, '默认', '')}<button class="fm-ib sm" data-act="thcrs" data-k="bg">${IC.reset}</button></div>
       <div class="fm-prw" data-thc="color"><span class="fm-pl">文字颜色</span>${colorCtl(T0.color, '默认', '')}<button class="fm-ib sm" data-act="thcrs" data-k="color">${IC.reset}</button></div></div>`
-      + `<div class="fm-card"><div class="fm-prw"><span class="fm-pl">文字颜色自动适应背景</span>${swH('thauto', T0.auto)}</div></div>`
       + selRow('data-th="1"', T0.family, true) + prow('data-th="1"', T0, [['size', '字号', ''], ['weight', '粗细', '']], { size: '不跟随', weight: '不跟随' })
       + `<div class="fm-card"><div class="fm-prw"><input type="text" id="fm-thsel" placeholder="自定义小剧场选择器（选填）" value="${esc(T0.sel)}" autocomplete="off" spellcheck="false"></div><div class="fm-sub">自动识别聊天里的小剧场；识别不准时，可在此填 CSS 选择器</div></div>`;
   }
@@ -1964,7 +2000,6 @@
   const fxDim = (on, h) => on ? h : `<div class="fm-dim">${h}</div>`;
   const fxLab = (t, w) => `<div class="fm-prw"><span class="fm-pl">${t}</span><button class="fm-ib sm" data-act="fxrs" data-w="${w}">${IC.reset}</button></div>`;
   const fxT = t => `<div class="fm-prw"><span class="fm-pl">${t}</span></div>`;
-  const FXS = [['', '默认'], ['s', '小'], ['l', '大']];
   const fxBlock = (k, f) => {
     const lo = f.line && f.line !== 'none', mo = f.mark && f.mark !== 'none', fr = f.line === 'box' || f.line === 'dbox', dm = f.line === 'dotmark';
     const rng = ['solid', 'double', 'wavy', 'dashed', 'dotted', 'ddash', 'ddot', 'box', 'dbox'].includes(f.line);
@@ -2123,14 +2158,6 @@
   const boundOf = n => { const b = S.bind[n]; if (!b) return null; if (String(b).startsWith('font:')) return { name: '字体 · ' + fontName(b.slice(5)) }; return S.recipes.find(r => r.id === b) || null; };
   const inUse = r => !!(S.use && S.use.id === r.id && S.use.theme === curTheme());
   const snapNow = () => JSON.parse(JSON.stringify({ g: S.g, cx: S.cx, colors: S.colors, fx: S.fx, eye: S.eye }));
-  function applyRecipe(d) {
-    d = d || {};
-    for (const k of GROUPS) S.g[k] = Object.assign(newGroup(), d.g && d.g[k]);
-    for (const k of CKEYS) S.cx[k] = Object.assign(newCx(), d.cx && d.cx[k]);
-    S.colors = Object.assign(Object.fromEntries(CKEYS.map(k => [k, ''])), d.colors);
-    for (const k of STYLE_KEYS) S.fx[k] = Object.assign(newFx(), d.fx && d.fx[k]);
-    S.eye = !!d.eye; apply();
-  }
   const uniqName = base => { let n = base, i = 2; while (S.recipes.some(r => r.name === n)) n = base + ' ' + (i++); return n; };
   function recipeListHTML() {
     if (!S.recipes.length) return `<div class="fm-card"><div class="fm-empty">暂无配方</div></div>`;
@@ -2186,7 +2213,6 @@
       form = `${field}<textarea class="s" id="fm-imp-name" placeholder="${nmPh}" spellcheck="false" style="margin-top:.5em">${esc(dr.name)}</textarea><button class="fm-pri" data-act="add">${IC.plus}添加</button>`;
     }
     const folded = S.ui.fold.libMine && !lq.trim();
-    const allOpen = S.fonts.length > 0 && S.fonts.every(f => libOpen.has(f.id));
     const bFold = S.ui.fold.libBuiltin && !lq.trim();
     const mine = folded ? '' : `<div class="fm-srow">${searchBox('fm-lq', lq, '搜索', 'lq')}</div>
       <div id="fm-pvbar">${pvBar()}</div>
@@ -2236,19 +2262,6 @@
     }
     push(']}'); if (buf) parts.push(buf);
     return new P.Blob(parts, { type: 'application/json' });
-  }
-  async function packFonts(list, keepCat) {
-    const out = [];
-    for (const f of list) {
-      const o = JSON.parse(JSON.stringify(f));
-      if (!keepCat) { const c = S.cats.find(x => x.id === f.cat); if (c) o.catName = c.name; delete o.cat; }
-      if (f.kind === 'file') {
-        let v = mem.get(f.id); if (!v) { try { v = await idbGet(f.id); } catch (e) {} }
-        if (v) o.data = b64(v.arrayBuffer ? await v.arrayBuffer() : v);
-      }
-      out.push(o);
-    }
-    return out;
   }
   /* 打包完成后弹出「保存」按钮：由用户亲手点击来触发下载，手机浏览器 / 内置浏览器才不会拦截 */
   let packing = false, lastPack = null;
@@ -2738,7 +2751,6 @@
   }
 
   /* ========== 事件 ========== */
-  const uiDefault = k => UD[k];
   SR.addEventListener('click', ev => {
     if (justDragged) { ev.stopPropagation(); ev.preventDefault(); return; }
     const t = ev.target.closest('[data-act]'); if (!t) return;
@@ -3519,7 +3531,7 @@
     doc.querySelectorAll('[data-fm-font]').forEach(n => n.remove());
     try { doc.querySelectorAll('[data-fm-sc]').forEach(scRestore); } catch (x) {}
     try { clearTimeout(tpT); tpClear(); } catch (x) {}
-    try { extUnpin(); doc.querySelectorAll('[data-fm-ext]').forEach(e => e.removeAttribute('data-fm-ext')); doc.querySelectorAll('[data-fm-sbm]').forEach(e => e.removeAttribute('data-fm-sbm')); doc.querySelectorAll('[data-fm-th]').forEach(e => e.removeAttribute('data-fm-th')); doc.querySelectorAll('[data-fm-thb]').forEach(e => e.removeAttribute('data-fm-thb')); doc.querySelectorAll('[data-fm-thc]').forEach(e => { e.removeAttribute('data-fm-thc'); e.style.removeProperty('--fm-thc'); }); } catch (x) {}
+    try { extUnpin(); doc.querySelectorAll('[data-fm-ext]').forEach(e => e.removeAttribute('data-fm-ext')); doc.querySelectorAll('[data-fm-sbm]').forEach(e => e.removeAttribute('data-fm-sbm')); doc.querySelectorAll('[data-fm-th]').forEach(e => e.removeAttribute('data-fm-th')); doc.querySelectorAll('[data-fm-thb]').forEach(e => e.removeAttribute('data-fm-thb')); thClr(doc); doc.querySelectorAll('#chat iframe').forEach(f => { try { const d = f.contentDocument, st = d.getElementById('fm-ifr-style'); if (st) st.remove(); thClr(d); d.querySelectorAll('[data-fm-ith]').forEach(e => e.removeAttribute('data-fm-ith')); } catch (x) {} }); } catch (x) {}
     faces.forEach(f => { try { doc.fonts.delete(f); } catch (x) {} });
     doc.documentElement.removeAttribute('data-fm');
     delete P.__fm_cleanup;
