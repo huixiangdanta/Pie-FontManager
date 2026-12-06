@@ -757,7 +757,7 @@
     SBS = sbarSel(); NOSB = `:not(:is(${SBS})):not(:is(${SBS}) *)`;
     if (!S.enabled) return '';
     const LS = 'div,span,p,li,a,em,i,q,u,s,del,blockquote,b,strong,small,pre,code,td,th,label,dd,dt,summary,font,mark,figcaption,ul,ol,section,article,center,.name_text,.mesIDDisplay,.timestamp,.mes_timer,.tokenCounterDisplay,.swipes-counter';
-    const LW = 'div,span,p,li,a,em,i,q,u,s,del,blockquote,small,pre,code,td,th,label,dd,dt,summary,font,mark,figcaption,ul,ol,section,article,center,.name_text,.mesIDDisplay,.timestamp,.mes_timer,.tokenCounterDisplay,.swipes-counter';
+    const LW = 'div,span,p,li,a,em,i,q,u,s,del,blockquote,small,pre,code,td,th,label,dd,dt,summary,button,input,textarea,select,option,font,mark,figcaption,ul,ol,section,article,center,.name_text,.mesIDDisplay,.timestamp,.mes_timer,.tokenCounterDisplay,.swipes-counter';
     const GF = '*';
     const PT = 'p,span,em,i,u,b,strong,a,q,small,mark,font,del,s,li,td,th,label,blockquote';
     const IT = 'span,em,i,u,b,strong,a,q,small,mark,font,del,s,code';
@@ -819,6 +819,8 @@
     if (GG.size != null) css += `${R} body{--mainFontSize:${GG.size}px!important}\n`;
     { const gf = famN(GM); if (gf) css += `${R}{--mainFontFamily:${gf}!important}\n`; }
     css += grp(GM, `${R} body`, { famDesc: GF, sbar: G.global.sbar });
+    /* 全局字号：输入框 / 文本框 / 下拉框自带字号，不会继承 body，这里单独让世界书页面和选择框里的控件跟随 */
+    if (GM.size != null) css += `${R} :is(#WorldInfo,#world_popup,.world_entry,.select2-container,.select2-dropdown) :is(input,textarea,select,.select2-selection__rendered,.select2-results__option,.select2-search__field)${X}{font-size:${GM.size}px!important}\n`;
     css += grp(CH, `${R} #chat`, { sbar: G.chat.sbar });
     if (CH.size != null) css += `${R} #chat{--mainFontSize:${CH.size}px!important}\n`;
     const T = `${R} #chat .mes_text`;
@@ -2153,7 +2155,7 @@
     let eid = '';
     if (open && it.val.startsWith('p:')) { const b = BI.get(it.val.slice(2)); if (b) { eid = b.id; ensureMounted(b); } }
     else if (open && it.val.startsWith('f:')) { const f = S.fonts.find(x => x.id === it.val.slice(2)); if (f) { eid = f.id; if (lazyKind(f) && !loaded.has(f.id)) ensureMounted(f); } }
-    return `<div class="fm-fi ${isCur || isPend ? 'sel' : ''} ${open ? 'open' : ''}"><div class="fm-fr" data-act="choose" data-val="${esc(it.val)}"><span class="nm">${esc(it.name)}</span>${isCur ? IC.check : ''}${isPend ? '<button data-act="pkok" style="margin-left:.4em;padding:.25em .8em;border:0;border-radius:999px;background:var(--acc);color:var(--on);font-size:.9em;flex-shrink:0">确认</button>' : ''}${eyeBtn('pvt', open, it.val)}</div>
+    return `<div class="fm-fi ${isCur || isPend ? 'sel' : ''} ${open ? 'open' : ''}"><div class="fm-fr" data-act="choose" data-val="${esc(it.val)}"><span class="nm">${esc(it.name)}</span>${isCur ? IC.check : ''}${isPend ? '<button data-act="pkok" style="margin-left:.4em;padding:.25em .8em;border:0;border-radius:999px;background:var(--acc);color:var(--on);font-size:.9em;flex-shrink:0">应用</button>' : ''}${eyeBtn('pvt', open, it.val)}</div>
       ${open ? `<div class="fm-pvt" data-pv="1" data-fv="${esc(it.val)}" style="font-family:${esc(it.css || 'inherit')}">${esc(sampleText())}</div>${errs.get(eid) ? `<div class="fm-li-st bad">${esc(errs.get(eid))}</div>` : ''}` : ''}</div>`;
   }
   function fontListHTML() {
