@@ -829,6 +829,8 @@
       if (GM.size != null) d.push(`font-size:${GM.size}px`);
       if (GM.weight != null) d.push(...weightDecls(GM.weight));
       if (d.length)   css += `${nm}{${wrap(d)}}\n`;
+      /* 展开后的面板内容：字号统一成全局字号（插件自己写死的字号被压过；图标不受影响） */
+      if (GM.size != null) css += `${P} .inline-drawer-content${X},${P} .inline-drawer-content *${X}{font-size:${GM.size}px!important}\n`;
     }
     css += grp(CH, `${R} #chat`, { sbar: G.chat.sbar });
     if (CH.size != null) css += `${R} #chat{--mainFontSize:${CH.size}px!important}\n`;
