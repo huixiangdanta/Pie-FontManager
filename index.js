@@ -985,7 +985,7 @@
         if (fm.italic) cap.push('font-style:italic');
         if (colOK(fm.color)) cap.push(`color:${fm.color}`, '-webkit-text-fill-color:currentcolor');
         if (ff) cap.push(`font-family:${ff}`);
-        css += `${T}>p:first-of-type:first-of-type:first-of-type${X}${nsb}::first-letter{${wrap(cap)}}\n`;
+        css += `${T} ${'[data-fm-dc]'.repeat(4)}${X}${nsb}{${wrap(cap)}}\n`;
       } }
     const rp = (S.resetProps || '').split(/[,\s]+/).filter(x => /^-?[a-z][a-z-]*$/.test(x));
     if (rp.length) css += `${T}${xbT},${T} :where(*)${xbT}{${rp.map(p => p + ':unset!important').join(';')}}\n`;
@@ -1462,6 +1462,31 @@
     const wait = Math.min(3000, Math.max(250, inCost * 8));
     inT = later(() => { idle(runIn); }, wait);
   };
+  const dcExcl = '[data-fm-sbm],[data-fm-ext],[data-fm-th],details,blockquote,iframe';
+  const dcWrap = mt => {
+    try {
+      if (mt.querySelector('[data-fm-dc]')) return;
+      const p = [...mt.querySelectorAll('p')].find(x => x.textContent.trim());
+      if (!p || p.closest(dcExcl)) return;
+      const w = doc.createTreeWalker(p, 4); let n;
+      while ((n = w.nextNode())) if (n.nodeValue.trim()) break;
+      if (!n) return;
+      const m = /^(\s*)([“"‘'「『（《〈【(\[]*[^\s])/u.exec(n.nodeValue); if (!m) return;
+      const mid = m[1].length ? n.splitText(m[1].length) : n;
+      if (mid.length > m[2].length) mid.splitText(m[2].length);
+      const sp = doc.createElement('span'); sp.setAttribute('data-fm-dc', '1');
+      mid.parentNode.insertBefore(sp, mid); sp.appendChild(mid);
+    } catch (e) {}
+  };
+  const dcClr = () => doc.querySelectorAll('[data-fm-dc]').forEach(sp => { const par = sp.parentNode; if (!par) return; while (sp.firstChild) par.insertBefore(sp.firstChild, sp); sp.remove(); par.normalize(); });
+  let dcOn = false;
+  function dcFix(roots) {
+    if (!(S.enabled && S.fmt && S.fmt.mode === 'drop')) { if (dcOn) { dcClr(); dcOn = false; } return; }
+    const full = !dcOn || !roots, set = new Set(); dcOn = true;
+    if (full) doc.querySelectorAll('#chat .mes_text').forEach(m => set.add(m));
+    else roots.forEach(r => { try { const m = r.closest && r.closest('.mes_text'); if (m) set.add(m); if (r.querySelectorAll) r.querySelectorAll('.mes_text').forEach(x => set.add(x)); } catch (e) {} });
+    set.forEach(dcWrap);
+  }
   function runIn() {
     inT = 0;
     if (dead) return;
@@ -1470,7 +1495,7 @@
     const roots = full ? null : [...inRoots];
     fullNext = false; inRoots.clear();
     const t0 = P.performance.now();
-    try { inlineFix(roots); } catch (x) {} try { lgFix(); } catch (x) {}
+    try { inlineFix(roots); } catch (x) {} try { dcFix(roots); } catch (x) {} try { lgFix(); } catch (x) {}
     if (full) { try { markAll(true); } catch (x) {} }
     /* 需要读「原本样式」的几项放在一起，只关一次样式表 */
     offHold = true;
@@ -1969,12 +1994,11 @@
       + `<div class="fm-prw"><span class="fm-pl">粗细增强</span>${swH('sbbold', g.sbBold)}</div><div class="fm-prw"><span class="fm-pl">粗细减弱</span>${swH('sbthin', g.sbThin)}</div>`;
     const FM = S.fmt;
     const fmtH = S.scope !== 'text' ? '' : `<div class="fm-gh"><span>特殊格式</span></div>` + seg([['indent', '首行缩进'], ['drop', '首字下沉']], 'fmmode', FM.mode)
-      + (!FM.mode ? `<div class="fm-card"><div class="fm-sub">二选一，再点一次已选的可取消</div></div>` : FM.mode === 'indent'
-        ? prow('data-fmt="1"', FM, [['indent', '缩进字数', '字']], { indent: 2 }) + `<div class="fm-card"><div class="fm-sub">每一段开头空出指定字数</div></div>`
+      + (!FM.mode ? '' : FM.mode === 'indent'
+        ? prow('data-fmt="1"', FM, [['indent', '缩进字数', '字']], { indent: 2 })
         : prow('data-fmt="1"', FM, [['size', '首字大小', '倍'], ['weight', '首字粗细', '']], { size: 3, weight: '默认' })
           + `<div class="fm-card"><div class="fm-prw"><span class="fm-pl">首字斜体</span>${swH('fmit', FM.italic)}</div><div class="fm-prw" data-fmc="1"><span class="fm-pl">首字颜色</span>${colorCtl(FM.color, '默认', '')}<button class="fm-ib sm" data-act="fmcrs">${IC.reset}</button></div></div>`
-          + selRow('data-fmt="1"', FM.family, true, '首字字体')
-          + `<div class="fm-card"><div class="fm-sub">第一段的首字放大并下沉，大小为正文字号的倍数</div></div>`);
+          + selRow('data-fmt="1"', FM.family, true, '首字字体'));
     const sw2 = `<div class="fm-card"><div class="fm-prw"><span class="fm-pl">恢复手机系统字体</span>${swH('gsys', g.sys)}</div><div class="fm-sub">开启后强制使用手机系统字体</div></div>
       ${fmtH}
       <div class="fm-card"><div class="fm-prw"><span class="fm-pl">状态栏字体同步</span>${swH('gsbar', g.sbar)}</div><div class="fm-sub">开启后状态栏字体样式跟随修改</div>
@@ -3557,6 +3581,7 @@
     doc.querySelectorAll('[data-fm-font]').forEach(n => n.remove());
     try { doc.querySelectorAll('[data-fm-sc]').forEach(scRestore); } catch (x) {}
     try { clearTimeout(tpT); tpClear(); } catch (x) {}
+    try { dcClr(); } catch (x) {}
     try { extUnpin(); doc.querySelectorAll('[data-fm-ext]').forEach(e => e.removeAttribute('data-fm-ext')); doc.querySelectorAll('[data-fm-sbm]').forEach(e => e.removeAttribute('data-fm-sbm')); doc.querySelectorAll('[data-fm-th]').forEach(e => e.removeAttribute('data-fm-th')); doc.querySelectorAll('[data-fm-thb]').forEach(e => e.removeAttribute('data-fm-thb')); thClr(doc); doc.querySelectorAll('#chat iframe').forEach(f => { try { const d = f.contentDocument, st = d.getElementById('fm-ifr-style'); if (st) st.remove(); thClr(d); d.querySelectorAll('[data-fm-ith]').forEach(e => e.removeAttribute('data-fm-ith')); } catch (x) {} }); } catch (x) {}
     faces.forEach(f => { try { doc.fonts.delete(f); } catch (x) {} });
     doc.documentElement.removeAttribute('data-fm');
