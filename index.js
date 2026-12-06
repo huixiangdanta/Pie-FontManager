@@ -794,8 +794,10 @@
       }
       /* filter / transform 只在聊天范围内清掉（全局范围会误伤美化顶栏按钮等靠 transform 定位的元素） */
       if (act && !o.famDesc) {
-        css += `${base} :where(${PT})${xb}${o.textBase ? `,${base}${xb}` : ''}{filter:none!important;-webkit-filter:none!important}\n`;
-        css += `${base} :where(${IT})${xb}{transform:none!important}\n`;
+        /* 楼层顶部的名字 / 序号 / 时间等：美化常用 transform 给它们定位，不能被清掉，否则一换字体名字就移位 */
+        const HD = '.name_text,.ch_name,.mesIDDisplay,.timestamp,.mes_timer,.tokenCounterDisplay,.swipes-counter', kp = `:not(:is(${HD})):not(:is(${HD}) *)`;
+        css += `${base} :where(${PT})${xb}${kp}${o.textBase ? `,${base}${xb}${kp}` : ''}{filter:none!important;-webkit-filter:none!important}\n`;
+        css += `${base} :where(${IT})${xb}${kp}{transform:none!important}\n`;
         if (o.textBase) css += `${R} #chat .mes${xb},${R} #chat .mes_block${xb}{filter:none!important;-webkit-filter:none!important}\n`;
       }
       { const lw = o.famDesc ? wr : wr.concat(wd); if (lw.length) css += `${sel(base, LW, xb + (o.famDesc ? ':not(:is(#extensions_settings,#extensions_settings2,#rm_extensions_block) *)' : ''))}{${wrap(lw)}}\n`; }
