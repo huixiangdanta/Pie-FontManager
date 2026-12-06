@@ -2149,14 +2149,15 @@
   const tgName = t => t.t === 'sb' ? '状态栏 · ' + (GNAME[t.k] || '') : t.t === 'l' ? (GNAME[t.g] || '') + ' · ' + ((FLANGS.find(l => l[0] === t.k) || [])[1] || '') + '字体' : t.t === 'b' ? t.k : t.t === 'u' ? '面板字体' : t.t === 'c' ? ((CITEMS.find(c => c[0] === t.k) || [])[1] || '') : GNAME[t.k];
   function fiHTML(it, isCur) {
     const open = S.pv.pAll || pvOpen.has(it.val);
+    const isPend = !!(pendPick && pendPick.pk === pick && !S.live && pendPick.val === it.val);
     let eid = '';
     if (open && it.val.startsWith('p:')) { const b = BI.get(it.val.slice(2)); if (b) { eid = b.id; ensureMounted(b); } }
     else if (open && it.val.startsWith('f:')) { const f = S.fonts.find(x => x.id === it.val.slice(2)); if (f) { eid = f.id; if (lazyKind(f) && !loaded.has(f.id)) ensureMounted(f); } }
-    return `<div class="fm-fi ${isCur ? 'sel' : ''} ${open ? 'open' : ''}"><div class="fm-fr" data-act="choose" data-val="${esc(it.val)}"><span class="nm">${esc(it.name)}</span>${isCur ? IC.check : ''}${isCur && pendPick && pendPick.pk === pick && !S.live ? '<button data-act="pkok" style="margin-left:.4em;padding:.25em .8em;border:0;border-radius:999px;background:var(--acc);color:var(--on);font-size:.9em;flex-shrink:0">确认</button>' : ''}${eyeBtn('pvt', open, it.val)}</div>
+    return `<div class="fm-fi ${isCur || isPend ? 'sel' : ''} ${open ? 'open' : ''}"><div class="fm-fr" data-act="choose" data-val="${esc(it.val)}"><span class="nm">${esc(it.name)}</span>${isCur ? IC.check : ''}${isPend ? '<button data-act="pkok" style="margin-left:.4em;padding:.25em .8em;border:0;border-radius:999px;background:var(--acc);color:var(--on);font-size:.9em;flex-shrink:0">确认</button>' : ''}${eyeBtn('pvt', open, it.val)}</div>
       ${open ? `<div class="fm-pvt" data-pv="1" data-fv="${esc(it.val)}" style="font-family:${esc(it.css || 'inherit')}">${esc(sampleText())}</div>${errs.get(eid) ? `<div class="fm-li-st bad">${esc(errs.get(eid))}</div>` : ''}` : ''}</div>`;
   }
   function fontListHTML() {
-    const cur = (pendPick && pendPick.pk === pick && !S.live) ? pendPick.val : tgGet(pick), kw = q.trim().toLowerCase();
+    const cur = tgGet(pick), kw = q.trim().toLowerCase();
     const pres = presetItems(), mine = mineItems();
     const match = it => !kw || it.name.toLowerCase().includes(kw);
     let h = '';
