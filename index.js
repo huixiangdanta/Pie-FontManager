@@ -67,7 +67,7 @@
   const STYLE_ITEMS = CITEMS.filter(c => c[0] !== 'text');
   const STYLE_KEYS = STYLE_ITEMS.map(c => c[0]);
   const newGroup = () => ({ family: '', size: null, lineHeight: null, para: null, ls: null, pad: null, weight: null, bold: false, thin: false, sys: false, sbar: false, numSys: true, sbSize: null, sbWeight: null, sbFamily: '', sbColor: '', sbScale: null, sbShrink: null, sbBold: false, sbThin: false, lang: {} });
-  const newFx = () => ({ line: '', lineColor: '', lpos: '', lth: null, loff: null, lbh: null, lpx: null, dsz: '', lround: '', lrad: null, mark: '', markColor: '', grad: '', markColor2: '', round: '', rad: null, mh: null, mpx: null, mwrap: false, open: false });
+  const newFx = () => ({ line: '', lineColor: '', lpos: '', lth: null, loff: null, lbh: null, lpx: null, dsz: '', dpx: null, dgap: null, lround: '', lrad: null, mark: '', markColor: '', grad: '', markColor2: '', round: '', rad: null, mh: null, mpx: null, mwrap: false, open: false });
   const newCx = () => ({ family: '', size: null, weight: null, bold: false, thin: false });
   const UD = { fs: 13, pw: 330, ph: 520, ballTr: 0, ballSize: 44, ballIconSize: 50, panelTr: 0 };
   const DEFUI = () => ({ bg: 'gray', custom: '#f4f4f5', panel: null, btn: null, pw: null, ph: null, fs: null, fc: '', pf: '', ball: false, ballV: 2, v3: 1, ballHidden: false, ballColor: '', ballFollow: false, ballTr: null, ballSize: null, ballShape: 'circle', ballBorder: true, ballBorderColor: '', ballDot: '', ballDotOff: '', ballDotOn: false, ballDotBorder: true, ballDotBorderColor: '', ballIcon: 'star', ballIconSolid: false, panelTr: null, ballIconSize: null, ballIconColor: '', v5: 1, v6: 1, v7: 1, v8: 1, fold: { builtin: true, mine: false, libMine: false, libBuiltin: true, lang: false, pv: false, pvSaved: false, theme: false, recipe: false, fontList: false, ballShape: true, ballColorSec: true, ballSizeSec: true, ballTrSec: true, ballBorderSec: true, ballDotSec: true, ballIconSec: true, sbSize: true, sbWeight: true } });
@@ -254,7 +254,7 @@
       const f = s.fx[k], pick = (v, arr) => arr.includes(v) ? v : '', num = v => (typeof v === 'number' && isFinite(v)) ? v : null;
       f.line = pick(f.line, ['', 'none', 'solid', 'double', 'wavy', 'dashed', 'ddash', 'dotted', 'ddot', 'dotmark', 'box', 'dbox']); f.lround = pick(f.lround, ['', 'sq', 'rd']); f.dsz = pick(f.dsz, ['', 's', 'l']); f.lrad = num(f.lrad); f.lpos = pick(f.lpos, ['', 'under', 'over', 'through', 'both']);
       f.mark = pick(f.mark, ['', 'none', 'full', 'half', 'third', 'upper']); f.grad = pick(f.grad, ['', 'h', 'v']); f.round = pick(f.round, ['', 'sq', 'rd']);
-      f.lth = num(f.lth); f.loff = num(f.loff); f.lbh = num(f.lbh); f.lpx = num(f.lpx); f.mh = num(f.mh); f.mpx = num(f.mpx); f.rad = num(f.rad); f.mwrap = !!f.mwrap; f.open = !!f.open;
+      f.lth = num(f.lth); f.loff = num(f.loff); f.lbh = num(f.lbh); f.dpx = num(f.dpx); f.dgap = num(f.dgap); f.lpx = num(f.lpx); f.mh = num(f.mh); f.mpx = num(f.mpx); f.rad = num(f.rad); f.mwrap = !!f.mwrap; f.open = !!f.open;
       for (const c of ['lineColor', 'markColor', 'markColor2']) if (typeof f[c] !== 'string') f[c] = '';
     }
     for (const k of CKEYS) { s.cx[k].family = fixVal(s.cx[k].family); s.cx[k].bold = !!s.cx[k].bold; s.cx[k].thin = !!s.cx[k].thin && !s.cx[k].bold; }
@@ -677,7 +677,9 @@
   const sbFamOf = k => { const f = resolveFamily(((EF || S).g[k] || {}).sbFamily), l = gStack((VALS[k] || {}).lang); return f && l ? l + ',' + f : f; };
   const colOK = c => { try { return !!c && P.CSS.supports('color', c); } catch (e) { return false; } };
   const FXC = { line: 'lineColor', mark: 'markColor', mark2: 'markColor2' };
+  let FXLS = 0;
   const fxDecls = (k, f, top) => {
+    try { const gg = (EF && EF.g && (EF.g[k] && EF.g[k].ls != null ? EF.g[k] : EF.g.global)) || null; FXLS = gg && Number.isFinite(+gg.ls) && gg.ls != null ? +gg.ls : 0; } catch (x) { FXLS = 0; }
     const d = [], layers = [], padT = [], padB = [], padX = [];
     const th = f.lth || 1, off = f.loff == null ? 3 : f.loff, col = f.lineColor || (top ? top.c1 : 'currentColor');
     const pos = f.lpos || (k === 'del' ? 'through' : 'under');
@@ -718,10 +720,14 @@
       d.push('text-decoration-line:none', 'border-top:0', 'border-bottom:0');
       lineGeo(f.line, f.loff == null ? 0 : f.loff, false);
     } else if (f.line === 'dotmark') {
-      /* 着重点：浏览器自带的 text-emphasis，每个字一个点。点的大小只能换符号；loff 作为「下方留白」撑高行距，避免点被下一行盖住 */
-      const ep = over ? 'over right' : 'under right', st = f.dsz === 's' ? "'·'" : f.dsz === 'l' ? "'●'" : 'dot';
-      d.push('text-decoration-line:none', 'border-top:0', 'border-bottom:0', `-webkit-text-emphasis-style:${st}`, `text-emphasis-style:${st}`, `-webkit-text-emphasis-color:${col}`, `text-emphasis-color:${col}`, `-webkit-text-emphasis-position:${ep}`, `text-emphasis-position:${ep}`);
-      if (f.loff > 0) d.push(`line-height:calc(1.75em + ${2 * f.loff}px)`);
+      /* 着重点：用底纹画圆点（每个字一个），不用浏览器自带的 text-emphasis，所以不会撑大行高。
+         点的大小 dpx、点与文字距离 dgap、下方 / 上方留白 loff 都只改内边距，不影响行高 */
+      const D = Math.max(0.5, f.dpx != null ? f.dpx : ({ s: 3, l: 8 }[f.dsz] || 5)), gap = f.dgap == null ? 2 : f.dgap, ex = Math.max(0, f.loff || 0);
+      const tot = gap + D, pad = Math.max(0, tot) + ex, tile = `calc(1em + ${FXLS}px)`;
+      const img = `radial-gradient(circle at .5em 50%,${col} ${+(D / 2 - 0.5).toFixed(2)}px,transparent ${+(D / 2).toFixed(2)}px)`;
+      d.push('text-decoration-line:none', 'border-top:0', 'border-bottom:0');
+      if (over) { padT.push(pad + 'px'); layers.push({ img, pos: `0 ${ex + Math.max(0, -tot)}px`, size: `${tile} ${D}px`, rep: 'repeat-x' }); }
+      else { padB.push(pad + 'px'); layers.push({ img, pos: `0 calc(100% + ${Math.min(0, tot) - ex}px)`, size: `${tile} ${D}px`, rep: 'repeat-x' }); }
     } else if (isBox) {
       const rx = f.lpx == null ? 2 : f.lpx, ry = Number(f.lbh) || 0;
       d.push('text-decoration-line:none');
@@ -773,7 +779,7 @@
     if (all.length) {
       if (mk || f.mark === 'none') d.push(`background:${all.map(l => `${l.img} ${l.pos} / ${l.size} ${l.rep}`).join(',')}`);
       else d.push(`background-image:${all.map(l => l.img).join(',')}`, `background-position:${all.map(l => l.pos).join(',')}`, `background-size:${all.map(l => l.size).join(',')}`, `background-repeat:${all.map(l => l.rep).join(',')}`);
-      { const bd = f.open && isBox ? 'slice' : 'clone'; d.push(`-webkit-box-decoration-break:${bd}`, `box-decoration-break:${bd}`); }
+      { const negL = f.line && !['none', 'wavy', 'dotmark'].includes(f.line) && f.lpx != null && f.lpx < 0, negM = f.mark && f.mark !== 'none' && f.mpx != null && f.mpx < 0; const bd = (f.open && isBox) || negL || negM ? 'slice' : 'clone'; d.push(`-webkit-box-decoration-break:${bd}`, `box-decoration-break:${bd}`); }
       if (mk) d.push(`background-origin:${all.map(l => l === mk ? mkOrg : 'padding-box').join(',')}`);
       if (top) { const cl = all.map(l => l.clip || 'border-box').join(','); d.push(`-webkit-background-clip:${cl}`, `background-clip:${cl}`); }
     } else if (f.mark === 'none') d.push('background:none');
@@ -1264,7 +1270,7 @@
   #fm-panel svg{width:1.2em;height:1.2em;display:block;flex-shrink:0;pointer-events:none}
   #fm-panel input,#fm-panel button,#fm-panel textarea,#fm-panel select{font:inherit;color:inherit;margin:0;letter-spacing:inherit}
   #fm-panel button{cursor:pointer;border:1px solid var(--line);background:var(--card);color:var(--fg);border-radius:10px;padding:.55em .9em;line-height:1.2;-webkit-appearance:none;appearance:none}
-  #fm-panel input[type=text],#fm-panel input[type=number],#fm-panel textarea,#fm-panel select{width:100%;padding:.6em .75em;border:1px solid var(--line);border-radius:10px;background:var(--fld);color:var(--fg);outline:none;-webkit-appearance:none;appearance:none;-webkit-user-select:text;user-select:text}
+  #fm-panel input[type=text],#fm-panel input[type=number],#fm-panel input[data-num],#fm-panel textarea,#fm-panel select{width:100%;padding:.6em .75em;border:1px solid var(--line);border-radius:10px;background:var(--fld);color:var(--fg);outline:none;-webkit-appearance:none;appearance:none;-webkit-user-select:text;user-select:text}
   #fm-panel select,#fm-panel select:hover,#fm-panel select:focus,#fm-panel select:active{background-color:var(--selbg,var(--fld))!important;border-color:var(--selln,var(--line))!important;border-radius:14px!important;color:var(--fg)!important;-webkit-text-fill-color:var(--fg)!important;color-scheme:normal}
   #fm-panel select option{background:var(--card);color:var(--fg)}
   #fm-panel select{-webkit-user-select:none;user-select:none;padding-right:1.8em;background-image:linear-gradient(45deg,transparent 50%,var(--sub) 50%),linear-gradient(135deg,var(--sub) 50%,transparent 50%);background-position:calc(100% - 1.05em) 55%,calc(100% - .75em) 55%;background-size:.3em .3em,.3em .3em;background-repeat:no-repeat}
@@ -1274,7 +1280,7 @@
   #fm-panel input::placeholder,#fm-panel textarea::placeholder{color:var(--ph)!important;opacity:1!important;-webkit-text-fill-color:var(--ph)!important}
   #fm-panel input::-webkit-input-placeholder,#fm-panel textarea::-webkit-input-placeholder{color:var(--ph)!important;opacity:1!important;-webkit-text-fill-color:var(--ph)!important}
   #fm-panel input::-moz-placeholder,#fm-panel textarea::-moz-placeholder{color:var(--ph)!important;opacity:1!important}
-  #fm-panel input[type=number]:focus::placeholder{color:transparent!important;opacity:0!important;-webkit-text-fill-color:transparent!important}
+  #fm-panel input[data-num]:focus::placeholder,#fm-panel input[type=number]:focus::placeholder{color:transparent!important;opacity:0!important;-webkit-text-fill-color:transparent!important}
   #fm-panel textarea{resize:none;min-height:6em;line-height:1.4;display:block}
   #fm-panel textarea.s{min-height:3.6em}
   #fm-panel #fm-file,#fm-panel #fm-file2{position:absolute;left:0;top:0;width:1px;height:1px;opacity:0;pointer-events:none}
@@ -1330,7 +1336,7 @@
   .fm-sbf svg{color:var(--sub);flex-shrink:0}
   .fm-seg.fm-sbseg{margin:.1em 0 .6em}
   .fm-pl i{font-style:normal;font-size:.8em;color:var(--sub);margin-left:.35em}
-  #fm-panel .fm-prw input[type=number]{width:5.2em;padding:.4em .3em;text-align:center;flex-shrink:0}
+  #fm-panel .fm-prw input[data-num],#fm-panel .fm-prw input[type=number]{width:5.2em;padding:.4em .3em;text-align:center;flex-shrink:0}
   #fm-panel .fm-mini{display:inline-flex;align-items:center;gap:.3em;padding:.32em .7em;border-radius:999px;font-size:.88em;background:transparent;color:var(--sub);flex-shrink:0;white-space:nowrap}
   #fm-panel .fm-mini svg{width:1em;height:1em}
   .fm-ci{border-top:1px solid var(--line);padding:.1em 0}
@@ -1500,7 +1506,7 @@
   const ROOT_CSS = `
   :host{position:fixed!important;left:0;top:0;z-index:99999;display:none;flex-direction:column;width:330px;max-width:calc(100vw - 8px);margin:0!important;padding:0!important;border:0!important;background:none!important;box-sizing:border-box;filter:none!important}
   #fm-in{all:initial;position:relative;display:flex;flex-direction:column;flex:1 1 auto;width:100%;min-width:0;min-height:0;box-sizing:border-box;background:var(--bg);color:var(--fg);border:1px solid var(--line);border-radius:18px;overflow:hidden;font-family:var(--pff,system-ui,-apple-system,sans-serif);font-size:var(--fs,13px);line-height:1.45;letter-spacing:normal;font-weight:400;text-align:left;font-style:normal;text-rendering:optimizeLegibility;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-text-size-adjust:100%;text-shadow:none}
-  #fm-in input[type=number]{font-family:system-ui,-apple-system,'Helvetica Neue',Arial,sans-serif!important;font-size:.9em!important;line-height:1.3;font-weight:400;font-variant-numeric:tabular-nums;letter-spacing:0}
+  #fm-in input[data-num],#fm-in input[type=number]{font-family:system-ui,-apple-system,'Helvetica Neue',Arial,sans-serif!important;font-size:.9em!important;line-height:1.3;font-weight:400;font-variant-numeric:tabular-nums;letter-spacing:0}
   .fm-c .pv.nl{text-decoration:none}
   .fm-rec.on{border-color:var(--act)}
   `;
@@ -1731,7 +1737,7 @@
   const FXG = [['', '纯色'], ['h', '横向渐变'], ['v', '竖向渐变']];
   const FXR = [['', '默认'], ['sq', '方角'], ['rd', '圆角']];
   const chips = (arr, field, cur) => `<div class="fm-lgs" style="padding:.2em 0 .6em">${arr.map(([v, n]) => `<span class="fm-lg ${cur === v ? 'on' : ''}" data-act="fxset" data-f="${field}" data-v="${v}">${n}</span>`).join('')}</div>`;
-  const fxNum = (k, key, lb, ph, v) => `<div class="fm-prw" data-fx="${k}"><span class="fm-pl">${lb}</span><input type="number" inputmode="decimal" step="any" data-fxn="${key}" placeholder="${ph}" value="${v ?? ''}"><button class="fm-ib sm" data-act="fxnrs" data-fxn="${key}">${IC.reset}</button></div>`;
+  const fxNum = (k, key, lb, ph, v) => `<div class="fm-prw" data-fx="${k}"><span class="fm-pl">${lb}</span><input type="text" inputmode="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" data-num="1" data-fxn="${key}" placeholder="${ph}" value="${v ?? ''}"><button class="fm-ib sm" data-act="fxnrs" data-fxn="${key}">${IC.reset}</button></div>`;
   const fxCol = (k, key, lb, v, ph, d) => `<div class="fm-prw" data-fx="${k}" data-fxk="${key}"><span class="fm-pl">${lb}</span>${colorCtl(v, ph, d)}<button class="fm-ib sm" data-act="fxcrs">${IC.reset}</button></div>`;
   const fxDim = (on, h) => on ? h : `<div class="fm-dim">${h}</div>`;
   const fxLab = (t, w) => `<div class="fm-prw"><span class="fm-pl">${t}</span><button class="fm-ib sm" data-act="fxrs" data-w="${w}">${IC.reset}</button></div>`;
@@ -1742,15 +1748,15 @@
     const rng = ['solid', 'double', 'dashed', 'dotted', 'ddash', 'ddot', 'box', 'dbox'].includes(f.line);
     const c1 = `<div class="fm-card" style="margin-top:.7em">` + fxLab('划线', 'line') + chips(FXL, 'line', f.line)
       + fxDim(lo, fxT('位置') + chips(FXP, 'lpos', f.lpos)
-        + (dm ? fxT('点的大小') + chips(FXS, 'dsz', f.dsz) + fxNum(k, 'loff', '着重点下方留白', '0px', f.loff)
+        + (dm ? fxNum(k, 'dpx', '点的大小', '5px', f.dpx) + fxNum(k, 'dgap', '点与文字距离', '2px', f.dgap) + fxNum(k, 'loff', '下方留白', '0px', f.loff)
           : fxNum(k, 'lth', '线条粗细', '1px', f.lth) + fxNum(k, 'loff', '与文字距离', ['ddash', 'ddot'].includes(f.line) ? '0px' : '3px', f.loff))
-        + (fr ? fxNum(k, 'lbh', '框上下加高（负数降低）', '0px', f.lbh) : '')
-        + (rng ? fxNum(k, 'lpx', fr ? '框左右留白（负数内缩）' : '线条左右外扩（负数内缩）', fr ? '2px' : '0px', f.lpx) : '')
+        + (fr ? fxNum(k, 'lbh', '框上下高度', '0px', f.lbh) : '')
+        + (rng ? fxNum(k, 'lpx', fr ? '框左右宽度' : '线条左右宽度', fr ? '2px' : '0px', f.lpx) : '')
         + fxCol(k, 'line', '线条颜色', f.lineColor, '跟随文字')
         + (fr ? fxT('边角') + chips(FXR, 'lround', f.lround) + (f.lround === 'rd' ? fxNum(k, 'lrad', '圆角大小', '6px', f.lrad) : '') + `<div class="fm-prw"><span class="fm-pl">全闭合</span>${swH('lopen', !f.open)}</div>` : '')) + `</div>`;
     const c2 = `<div class="fm-card" style="margin-top:.5em">` + fxLab('涂色', 'mark') + chips(FXM, 'mark', f.mark)
       + fxDim(mo, fxT('样式') + chips(FXG, 'grad', f.grad) + fxCol(k, 'mark', f.grad ? '渐变起点色' : '涂色颜色', f.markColor, '默认灰', FXDEF) + (f.grad ? fxCol(k, 'mark2', '渐变终点色', f.markColor2, '默认白', '#ffffff') : '')
-        + fxNum(k, 'mh', '涂抹高度增减（负数降低）', '0px', f.mh) + fxNum(k, 'mpx', '涂抹左右增减（负数内缩）', '0px', f.mpx) + `<div class="fm-prw"><span class="fm-pl">包裹划线</span>${swH('mwrap', f.mwrap)}</div>` + fxT('边角') + chips(FXR, 'round', f.round) + (f.round === 'rd' ? fxNum(k, 'rad', '圆角大小', '6px', f.rad) : '')) + `</div>`;
+        + fxNum(k, 'mh', '涂抹高度', '0px', f.mh) + fxNum(k, 'mpx', '涂抹宽度', '0px', f.mpx) + `<div class="fm-prw"><span class="fm-pl">包裹划线</span>${swH('mwrap', f.mwrap)}</div>` + fxT('边角') + chips(FXR, 'round', f.round) + (f.round === 'rd' ? fxNum(k, 'rad', '圆角大小', '6px', f.rad) : '')) + `</div>`;
     return c1 + c2;
   };
   const phCtl = (v, d) => colorCtl(v, d, d).replace('class="hx"', 'class="hx" data-phg="1"');
@@ -1839,7 +1845,7 @@
     const open = libOpen.has(f.id), editing = nameEdit.has(f.id), sel = selIds.has(f.id);
     const ck = selMode ? `<span class="fm-ck ${sel ? 'on' : ''}">${sel ? IC.check : ''}</span>` : '';
     const tools = (open && !selMode) ? `<button class="fm-ib sm" data-act="nedit">${IC.edit}</button><button class="fm-ib sm dng" data-act="del">${IC.bin}</button>` : '';
-    const head = `<div class="fm-lrow" data-act="lopen">${ck}<span class="nm">${esc(f.name)}</span><span class="fm-tag">${tagOf[f.kind]}</span>${tools}${selMode ? '' : (open ? IC.chevU : IC.chevD)}</div>`;
+    const head = `<div class="fm-lrow" data-act="flopen">${ck}<span class="nm">${esc(f.name)}</span><span class="fm-tag">${tagOf[f.kind]}</span>${tools}${selMode ? '' : (open ? IC.chevU : IC.chevD)}</div>`;
     if (!open || selMode) return `<div class="fm-li" data-id="${f.id}">${head}</div>`;
     if (lazyKind(f) && !loaded.has(f.id)) ensureMounted(f);
     let st = '';
@@ -2682,7 +2688,7 @@
     else if (a === 'fxset') { const k = t.closest('.fm-ci').dataset.c; S.fx[k][t.dataset.f] = t.dataset.v; apply(); save(); render(); }
     else if (a === 'fxrs') {
       const k = t.closest('.fm-ci').dataset.c, f = S.fx[k], n = newFx();
-      const ks = t.dataset.w === 'line' ? ['line', 'lineColor', 'lpos', 'lth', 'loff', 'lbh', 'lpx', 'dsz', 'lround', 'lrad', 'open'] : ['mark', 'markColor', 'grad', 'markColor2', 'round', 'rad', 'mh', 'mpx', 'mwrap'];
+      const ks = t.dataset.w === 'line' ? ['line', 'lineColor', 'lpos', 'lth', 'loff', 'lbh', 'lpx', 'dsz', 'dpx', 'dgap', 'lround', 'lrad', 'open'] : ['mark', 'markColor', 'grad', 'markColor2', 'round', 'rad', 'mh', 'mpx', 'mwrap'];
       ks.forEach(x => f[x] = n[x]); apply(); save(); render();
     }
     else if (a === 'fxcrs') { const r = t.closest('[data-fxk]'); S.fx[r.dataset.fx][FXC[r.dataset.fxk]] = ''; apply(); save(); render(); }
@@ -2692,7 +2698,7 @@
     else if (a === 'kind') { impKind = t.dataset.v; impMsg = ''; impType = ''; render(); }
     else if (a === 'pickfile') { try { fileEl.click(); } catch (x) {} }
     else if (a === 'add') addFont();
-    else if (a === 'lopen') {
+    else if (a === 'flopen') {
       const id = t.closest('.fm-li').dataset.id;
       if (selMode) { selIds.has(id) ? selIds.delete(id) : selIds.add(id); refreshLib(); }
       else { libOpen.has(id) ? libOpen.delete(id) : libOpen.add(id); refreshLib(); }
@@ -2825,7 +2831,7 @@
 
   SR.addEventListener('input', ev => {
     const el = ev.target;
-    if (el.dataset && el.dataset.fxn) { const r = el.closest('[data-fx]'); if (r) { const v = el.value.trim() === '' ? null : parseFloat(el.value); S.fx[r.dataset.fx][el.dataset.fxn] = Number.isFinite(v) ? v : null; updPvColor(r.dataset.fx); liveApply(el); saveSoon(); } return; }
+    if (el.dataset && el.dataset.fxn) { const r = el.closest('[data-fx]'); if (r) { const raw = el.value.trim().replace(/[－—–−﹣‐]/g, '-').replace(/[。，]/g, '.').replace(/[０-９]/g, c => String.fromCharCode(c.charCodeAt(0) - 65248)), v = raw === '' ? null : parseFloat(raw); S.fx[r.dataset.fx][el.dataset.fxn] = Number.isFinite(v) ? v : null; updPvColor(r.dataset.fx); liveApply(el); saveSoon(); } return; }
     const row = el.closest('.fm-p');
     if (row && row.dataset.p && el.type === 'number') {
       const p = row.dataset.p, obj = objOf(row);
