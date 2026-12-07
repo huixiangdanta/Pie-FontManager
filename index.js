@@ -131,8 +131,8 @@
   const PRE = ZS.map(([n, t]) => ['z' + n, t, '', 'sans-serif']);
   const BI = new Map(PRE.map(p => [p[0], { id: 'bi-' + p[0], key: p[0], kind: 'css', links: ['https://fontsapi.zeoseven.com/' + p[0].slice(1) + '/main/result.css'], styles: [], fams: [] }]));
   const biAlias = e => 'fm-' + e.id;
-  const preFam = key => { const e = BI.get(key); if (!e) return ''; const real = (e.fams || []).filter(n => n && !/^fm-bi-/.test(n)).map(n => '"' + String(n).replace(/"/g, '') + '"'); return ['"' + biAlias(e) + '"', ...real, 'sans-serif'].join(','); };
-  const biFace = (e, t) => isBI(e) ? String(t) + '\n' + String(t).replace(/(@font-face\s*\{[^}]*?font-family\s*:\s*)([^;}]+)/gi, (m, a) => a + '"' + biAlias(e) + '"') : t;
+  const preFam = key => { const e = BI.get(key); return e ? '"' + biAlias(e) + '",sans-serif' : ''; };
+  const biFace = (e, t) => isBI(e) ? String(t).replace(/(@font-face\s*\{[^}]*?font-family\s*:\s*)([^;}]+)/gi, (m, a) => a + '"' + biAlias(e) + '"') : t;
   const isBI = e => !!(e && e.key && BI.get(e.key) === e);
   const LKEYS = ['en', 'ja', 'ko', 'de', 'fr', 'es', 'pt', 'it', 'ru', 'el', 'ar', 'he', 'hi', 'th'];
   const PRE_MAP = Object.fromEntries(PRE.map(p => [p[0], p]));
@@ -411,15 +411,9 @@
   const absUrls = (t, base) => t.replace(/url\(\s*(['"]?)([^'")]+)\1\s*\)/g, (m, q, u) => /^(data:|https?:|\/\/|blob:)/i.test(u) ? m : `url("${new URL(u, base).href}")`);
   const onlyFace = t => (String(t || '').match(/@font-face\s*\{[^}]*\}/gi) || []).join('\n');
   async function fetchCss(href, depth = 0) {
-    const ac = P.AbortController ? new P.AbortController() : null;
-    const tm = ac ? P.setTimeout(() => { try { ac.abort(); } catch (x) {} }, 12000) : 0;
-    let raw, finalUrl;
-    try {
-      const r = await P.fetch(href, { mode: 'cors', credentials: 'omit', signal: ac ? ac.signal : undefined });
-      if (!r.ok) throw new Error('HTTP ' + r.status);
-      finalUrl = r.url || href; raw = await r.text();
-    } finally { if (tm) P.clearTimeout(tm); }
-    let t = absUrls(raw, finalUrl);
+    const r = await P.fetch(href, { mode: 'cors', credentials: 'omit' });
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    let t = absUrls(await r.text(), r.url || href);
     if (depth < 2) {
       const re = /@import\s+(?:url\()?\s*["']?([^"')\s;]+)["']?\s*\)?[^;]*;/gi;
       for (const m of [...t.matchAll(re)]) {
@@ -429,14 +423,11 @@
     }
     return t;
   }
-  function linkFallback(e, href) { return new Promise(resolve => {
+  function linkFallback(e, href) {
     /* 无法跨域读取时：先尝试带 crossorigin 加载并只提取 @font-face；读不到就丢弃，绝不把整份样式表挂到页面上 */
     const l = doc.createElement('link');
     l.rel = 'stylesheet'; l.href = href; l.crossOrigin = 'anonymous'; l.dataset.fmFont = e.id;
-    let fin = false, ftm = 0;
-    const end = ok => { if (fin) return; fin = true; if (ftm) P.clearTimeout(ftm); resolve(ok); };
-    const drop = msg => { try { l.remove(); } catch (x) {} errs.set(e.id, msg); UPDATE_UI(); end(false); };
-    ftm = P.setTimeout(() => drop('样式链接加载超时，请检查网络'), 15000);
+    const drop = msg => { try { l.remove(); } catch (x) {} errs.set(e.id, msg); UPDATE_UI(); };
     l.onload = () => {
       let css = '';
       try { for (const r of l.sheet.cssRules) { if (r.type === 5) css += r.cssText + '\n'; } }
@@ -448,24 +439,18 @@
       FACE.set(e.id, (FACE.get(e.id) || '') + '\n' + css); try { langSync(); } catch (x) {}
       try { const set = new Set(e.fams || []); famsFromText(css).forEach(n => set.add(n)); e.fams = [...set]; } catch (x) {}
       if (e.auto && e.fams && e.fams.length) { e.name = e.fams[0]; e.def = e.fams[0]; }
-      errs.delete(e.id); save(); apply(); UPDATE_UI(); end(true);
+      save(); apply(); UPDATE_UI();
     };
     l.onerror = () => drop('样式链接加载失败');
     doc.head.appendChild(l);
-  }); }
+  }
   async function mountCss(e) {
     const texts = [...(e.styles || [])];
-    let fbOk = 0;
     for (const h of (e.links || [])) {
-      try { texts.push(await fetchCss(h)); } catch (x) { if (await linkFallback(e, h)) fbOk++; }
+      try { texts.push(await fetchCss(h)); } catch (x) { linkFallback(e, h); }
     }
     /* 安全处理：导入的样式表里只保留 @font-face，其余规则（body、*、弹窗等）全部丢弃，避免影响其他插件 */
     const cleaned = texts.map(onlyFace).filter(Boolean).map(t => biFace(e, t));
-    if ((e.links || []).length && !cleaned.length && !fbOk) {
-      if (!errs.get(e.id)) errs.set(e.id, '字体样式加载失败（网络不通或被拦截），稍后重新展开即可重试');
-      throw new Error('mount-failed');
-    }
-    errs.delete(e.id);
     for (const t of cleaned) { const st = doc.createElement('style'); st.dataset.fmFont = e.id; st.textContent = t; doc.head.appendChild(st); }
     FACE.set(e.id, (FACE.get(e.id) || '') + '\n' + cleaned.join('\n'));
     const set = new Set(e.fams || []); cleaned.forEach(t => famsFromText(t).forEach(n => set.add(n)));
@@ -479,7 +464,7 @@
     Promise.all(ps).then(UPDATE_UI);
   }
   function unmount(e) {
-    try { loaded.delete(e.id); loading.delete(e.id); failedAt.delete(e.id); } catch (x) {}
+    try { loaded.delete(e.id); loading.delete(e.id); } catch (x) {}
     const f = faces.get(e.id); if (f) { try { doc.fonts.delete(f); } catch (x) {} faces.delete(e.id); }
     doc.querySelectorAll(`[data-fm-font="${e.id}"]`).forEach(n => n.remove());
     errs.delete(e.id); mem.delete(e.id); FACE.delete(e.id);
@@ -488,28 +473,24 @@
 
   /* ===== 按需加载：CSS / 网页类字体只在「正在使用」或「展开查看」时才加载，且同时最多加载 2 个 =====
      （字体包动辄几百个字体，每个 CSS 里还有上百个切片，全部一次性加载会让整个页面崩溃） */
-  const loaded = new Set(), loading = new Map(), mq = [], failedAt = new Map(); let mrun = 0;
+  const loaded = new Set(), loading = new Map(), mq = []; let mrun = 0;
   const FACE = new Map();
   const lazyKind = e => e.kind === 'css' || e.kind === 'html';
   function pump() {
     while (mrun < 3 && mq.length) {
       const job = mq.shift(); mrun++;
-      let fin = false; const done = () => { if (fin) return; fin = true; mrun--; pump(); };
-      const tm = P.setTimeout(done, 30000);
-      job().then(() => {}, () => {}).then(() => { P.clearTimeout(tm); done(); });
+      job().then(() => {}, () => {}).then(() => { mrun--; pump(); });
     }
   }
   function ensureMounted(e) {
     if (!lazyKind(e)) return Promise.resolve(true);
     if (loaded.has(e.id)) return Promise.resolve(true);
     if (loading.has(e.id)) return loading.get(e.id);
-    { const ft = failedAt.get(e.id); if (ft && Date.now() - ft < 20000) return Promise.resolve(false); }
     const p = new Promise(res => { mq.push(() => mount(e).catch(() => false).then(res)); pump(); }).then(ok => {
       loading.delete(e.id);
       if (!isBI(e) && !S.fonts.some(f => f.id === e.id)) { try { unmount(e); } catch (x) {} return false; }
-      if (ok) { failedAt.delete(e.id); loaded.add(e.id); try { save(); apply(); warm(e); } catch (x) {} }
-      else failedAt.set(e.id, Date.now());
-      try { UPDATE_UI(); } catch (x) {}
+      loaded.add(e.id);
+      try { save(); apply(); warm(e); UPDATE_UI(); } catch (x) {}
       return ok;
     });
     loading.set(e.id, p); return p;
