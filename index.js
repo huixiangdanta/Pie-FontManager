@@ -131,8 +131,8 @@
   const PRE = ZS.map(([n, t]) => ['z' + n, t, '', 'sans-serif']);
   const BI = new Map(PRE.map(p => [p[0], { id: 'bi-' + p[0], key: p[0], kind: 'css', links: ['https://fontsapi.zeoseven.com/' + p[0].slice(1) + '/main/result.css'], styles: [], fams: [] }]));
   const biAlias = e => 'fm-' + e.id;
-  const preFam = key => { const e = BI.get(key); return e ? '"' + biAlias(e) + '",sans-serif' : ''; };
-  const biFace = (e, t) => isBI(e) ? String(t).replace(/(@font-face\s*\{[^}]*?font-family\s*:\s*)([^;}]+)/gi, (m, a) => a + '"' + biAlias(e) + '"') : t;
+  const preFam = key => { const e = BI.get(key); if (!e) return ''; const real = (e.fams || []).filter(n => n && !/^fm-bi-/.test(n)).map(n => '"' + String(n).replace(/"/g, '') + '"'); return ['"' + biAlias(e) + '"', ...real, 'sans-serif'].join(','); };
+  const biFace = (e, t) => isBI(e) ? String(t) + '\n' + String(t).replace(/(@font-face\s*\{[^}]*?font-family\s*:\s*)([^;}]+)/gi, (m, a) => a + '"' + biAlias(e) + '"') : t;
   const isBI = e => !!(e && e.key && BI.get(e.key) === e);
   const LKEYS = ['en', 'ja', 'ko', 'de', 'fr', 'es', 'pt', 'it', 'ru', 'el', 'ar', 'he', 'hi', 'th'];
   const PRE_MAP = Object.fromEntries(PRE.map(p => [p[0], p]));
