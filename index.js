@@ -988,7 +988,13 @@
         if (fm.italic) cap.push('font-style:italic');
         if (colOK(fm.color)) cap.push(`color:${fm.color}`, '-webkit-text-fill-color:currentcolor');
         if (ff) cap.push(`font-family:${ff}`);
-        css += `${T} ${'[data-fm-dc]'.repeat(4)}${X}${nsb}{${wrap(cap)}}\n`;
+        const capSel = `${T} ${'[data-fm-dc]'.repeat(4)}${X}${nsb}`;
+        css += `${capSel}{${wrap(cap)}}\n`;
+        /* 正文设置了字体 / 字号后，会连 ::first-letter / ::first-line 一起改；首字自己就是个浮动块，
+           这两个伪元素会把首字的字体、字号盖回正文的。这里让它们直接继承首字本身的设置，首字的设置优先于其他一切 */
+        const capP = ['font-size:inherit', 'font-family:inherit'];
+        if (fm.weight != null) capP.push('font-weight:inherit', 'font-synthesis:weight style');
+        css += `${capSel}::first-letter,${capSel}::first-line,${capSel}::before,${capSel}::after{${wrap(capP)}}\n`;
       } }
     const rp = (S.resetProps || '').split(/[,\s]+/).filter(x => /^-?[a-z][a-z-]*$/.test(x));
     if (rp.length) css += `${T}${xbT},${T} :where(*)${xbT}{${rp.map(p => p + ':unset!important').join(';')}}\n`;
@@ -1495,15 +1501,29 @@
       sp.__dcg = dcGen;
     } catch (e) {}
   };
+  /* 正文段落：必须是消息正文的顶层 <p>，并且不在状态栏 / 其他插件 / 小剧场 / 折叠块里。
+     状态栏里常见 <div><p>…</p></div> 这种写法，不算正文，所以只认顶层的 p */
+  const dcBody = (mt, p) => {
+    try {
+      if (!p || p.parentElement !== mt) return false;
+      if (p.closest(dcSkip)) return false;
+      if (p.closest(SBS)) return false;
+      return true;
+    } catch (e) { return false; }
+  };
   const dcWrap = mt => {
     try {
       const ex = mt.querySelector('[data-fm-dc]');
-      if (ex) { if (ex.__dcg !== dcGen) dcMeasure(ex); return; }
+      if (ex) {
+        if (dcBody(mt, ex.closest('p'))) { if (ex.__dcg !== dcGen) dcMeasure(ex); return; }
+        dcUnwrap(ex);   /* 之前误加在状态栏等非正文里的，撤掉重找 */
+      }
       let p = null, n = null;
-      for (const x of mt.querySelectorAll('p')) {
+      for (const x of mt.children) {
+        if (x.tagName === 'BLOCKQUOTE' && dcNode(x)) return;   /* 开头是引用块：不做首字下沉 */
+        if (x.tagName !== 'P') continue;
         const t = dcNode(x); if (!t) continue;
-        if (x.closest('blockquote')) return;
-        if (x.closest(dcSkip)) continue;
+        if (!dcBody(mt, x)) continue;
         p = x; n = t; break;
       }
       if (!p || !n) return;
@@ -2033,7 +2053,7 @@
     const fmtH = S.scope !== 'text' ? '' : `<div class="fm-gh"><span>特殊格式</span></div>` + seg([['indent', '首行缩进'], ['drop', '首字下沉']], 'fmmode', FM.mode)
       + (!FM.mode ? '' : FM.mode === 'indent'
         ? prow('data-fmt="1"', FM, [['indent', '缩进字数', '字']], { indent: 2 })
-        : prow('data-fmt="1"', FM, [['lines', '下沉行数', '行'], ['size', '首字大小（倍）', ''], ['weight', '首字粗细', '']], { lines: 2, size: '自动', weight: '默认' })
+        : prow('data-fmt="1"', FM, [['lines', '下沉行数', '行'], ['size', '首字大小', ''], ['weight', '首字粗细', '']], { lines: 2, size: '自动', weight: '默认' })
           + `<div class="fm-card"><div class="fm-prw"><span class="fm-pl">首字斜体</span>${swH('fmit', FM.italic)}</div><div class="fm-prw" data-fmc="1"><span class="fm-pl">首字颜色</span>${colorCtl(FM.color, '默认', '')}<button class="fm-ib sm" data-act="fmcrs">${IC.reset}</button></div></div>`
           + selRow('data-fmt="1"', FM.family, true, '首字字体'));
     const sw2 = `<div class="fm-card"><div class="fm-prw"><span class="fm-pl">恢复手机系统字体</span>${swH('gsys', g.sys)}</div><div class="fm-sub">开启后强制使用手机系统字体</div></div>
