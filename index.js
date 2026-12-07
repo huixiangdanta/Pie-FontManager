@@ -985,7 +985,7 @@
         if (fm.italic) cap.push('font-style:italic');
         if (colOK(fm.color)) cap.push(`color:${fm.color}`, '-webkit-text-fill-color:currentcolor');
         if (ff) cap.push(`font-family:${ff}`);
-        css += `${T} ${'[data-fm-dc]'.repeat(4)}${X}${nsb}{${wrap(cap)}}\n`;
+        css += `${T} ${'[data-fm-dc]'.repeat(4)}${X}{${wrap(cap)}}\n`;
       } }
     const rp = (S.resetProps || '').split(/[,\s]+/).filter(x => /^-?[a-z][a-z-]*$/.test(x));
     if (rp.length) css += `${T}${xbT},${T} :where(*)${xbT}{${rp.map(p => p + ':unset!important').join(';')}}\n`;
@@ -1462,15 +1462,28 @@
     const wait = Math.min(3000, Math.max(250, inCost * 8));
     inT = later(() => { idle(runIn); }, wait);
   };
-  const dcExcl = '[data-fm-sbm],[data-fm-ext],[data-fm-th],details,blockquote,iframe';
+  /* 首字下沉：找「正文第一段」。状态栏（data-fm-sbm）、其他插件面板、被美化卡片接管的块里的段落直接跳过，
+     继续往后找真正的正文；<style> / <script> 等不显示的文字也不能当作第一个字 */
+  const dcSkip = '[data-fm-sbm],[data-fm-ext],[data-fm-th],details,iframe';
+  const dcHid = 'style,script,noscript,template,textarea,svg';
+  const dcNode = p => {
+    const w = doc.createTreeWalker(p, 4, { acceptNode: x => (x.nodeValue.trim() && !(x.parentElement && x.parentElement.closest(dcHid))) ? 1 : 3 });
+    return w.nextNode();
+  };
   const dcWrap = mt => {
     try {
       if (mt.querySelector('[data-fm-dc]')) return;
-      const p = [...mt.querySelectorAll('p')].find(x => x.textContent.trim());
-      if (!p || p.closest(dcExcl)) return;
-      const w = doc.createTreeWalker(p, 4); let n;
-      while ((n = w.nextNode())) if (n.nodeValue.trim()) break;
-      if (!n) return;
+      let p = null, n = null, pass2 = null;
+      for (const x of mt.querySelectorAll('p')) {
+        const t = dcNode(x); if (!t) continue;
+        if (x.closest('blockquote')) return;   /* 第一段是引用：和原来一样不下沉 */
+        const bad = x.closest(dcSkip);
+        if (!bad) { p = x; n = t; break; }
+        /* 备用：整条正文被一层「像状态栏」的外壳包住时（外壳里所有段落都在里面），退而用外壳里的第一段 */
+        if (!pass2 && !bad.matches('[data-fm-ext],[data-fm-th],details,iframe') && !bad.closest('[data-fm-ext],[data-fm-th],details,iframe')) pass2 = [x, t];
+      }
+      if (!p && pass2) { p = pass2[0]; n = pass2[1]; }
+      if (!p || !n) return;
       const m = /^(\s*)([“"‘'「『（《〈【(\[]*[^\s])/u.exec(n.nodeValue); if (!m) return;
       const mid = m[1].length ? n.splitText(m[1].length) : n;
       if (mid.length > m[2].length) mid.splitText(m[2].length);
