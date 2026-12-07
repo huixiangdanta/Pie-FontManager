@@ -130,7 +130,9 @@
   ];
   const PRE = ZS.map(([n, t]) => ['z' + n, t, '', 'sans-serif']);
   const BI = new Map(PRE.map(p => [p[0], { id: 'bi-' + p[0], key: p[0], kind: 'css', links: ['https://fontsapi.zeoseven.com/' + p[0].slice(1) + '/main/result.css'], styles: [], fams: [] }]));
-  const preFam = key => { const e = BI.get(key); return (e && e.fams && e.fams.length) ? e.fams.map(n => '"' + String(n).replace(/"/g, '') + '"').join(',') + ',sans-serif' : ''; };
+  const biAlias = e => 'fm-' + e.id;
+  const preFam = key => { const e = BI.get(key); return e ? '"' + biAlias(e) + '",sans-serif' : ''; };
+  const biFace = (e, t) => isBI(e) ? String(t).replace(/(@font-face\s*\{[^}]*?font-family\s*:\s*)([^;}]+)/gi, (m, a) => a + '"' + biAlias(e) + '"') : t;
   const isBI = e => !!(e && e.key && BI.get(e.key) === e);
   const LKEYS = ['en', 'ja', 'ko', 'de', 'fr', 'es', 'pt', 'it', 'ru', 'el', 'ar', 'he', 'hi', 'th'];
   const PRE_MAP = Object.fromEntries(PRE.map(p => [p[0], p]));
@@ -431,6 +433,7 @@
       try { for (const r of l.sheet.cssRules) { if (r.type === 5) css += r.cssText + '\n'; } }
       catch (x) { return drop('该样式链接不允许跨域读取，已为安全起见忽略；请改用字体文件或纯字体链接'); }
       try { l.remove(); } catch (x) {}
+      css = biFace(e, css);
       if (!css) return drop('样式链接里没有找到 @font-face');
       const st = doc.createElement('style'); st.dataset.fmFont = e.id; st.textContent = css; doc.head.appendChild(st);
       FACE.set(e.id, (FACE.get(e.id) || '') + '\n' + css); try { langSync(); } catch (x) {}
@@ -447,7 +450,7 @@
       try { texts.push(await fetchCss(h)); } catch (x) { linkFallback(e, h); }
     }
     /* 安全处理：导入的样式表里只保留 @font-face，其余规则（body、*、弹窗等）全部丢弃，避免影响其他插件 */
-    const cleaned = texts.map(onlyFace).filter(Boolean);
+    const cleaned = texts.map(onlyFace).filter(Boolean).map(t => biFace(e, t));
     for (const t of cleaned) { const st = doc.createElement('style'); st.dataset.fmFont = e.id; st.textContent = t; doc.head.appendChild(st); }
     FACE.set(e.id, (FACE.get(e.id) || '') + '\n' + cleaned.join('\n'));
     const set = new Set(e.fams || []); cleaned.forEach(t => famsFromText(t).forEach(n => set.add(n)));
@@ -980,12 +983,12 @@
     { const fm = S.fmt || {};
       if (fm.mode === 'indent') css += `${T}>p${X}${nsb}{text-indent:${fm.indent ?? 2}em!important}\n`;
       else if (fm.mode === 'drop') {
-        const cap = ['float:left', `font-size:${fm.size ?? 3}em`, 'line-height:1', 'margin:0 .1em 0 0'], ff = resolveFamily(fm.family);
+        const cap = ['float:left', `font-size:${fm.size ?? 3}em`, 'line-height:var(--fm-dch,1)', 'margin:var(--fm-dct,0) .1em var(--fm-dcb,0) 0', 'padding:0', 'text-indent:0', 'letter-spacing:0', 'vertical-align:top'], ff = resolveFamily(fm.family);
         if (fm.weight != null) cap.push(...weightDecls(fm.weight));
         if (fm.italic) cap.push('font-style:italic');
         if (colOK(fm.color)) cap.push(`color:${fm.color}`, '-webkit-text-fill-color:currentcolor');
         if (ff) cap.push(`font-family:${ff}`);
-        css += `${T} ${'[data-fm-dc]'.repeat(4)}${X}{${wrap(cap)}}\n`;
+        css += `${T} ${'[data-fm-dc]'.repeat(4)}${X}${nsb}{${wrap(cap)}}\n`;
       } }
     const rp = (S.resetProps || '').split(/[,\s]+/).filter(x => /^-?[a-z][a-z-]*$/.test(x));
     if (rp.length) css += `${T}${xbT},${T} :where(*)${xbT}{${rp.map(p => p + ':unset!important').join(';')}}\n`;
@@ -1462,33 +1465,41 @@
     const wait = Math.min(3000, Math.max(250, inCost * 8));
     inT = later(() => { idle(runIn); }, wait);
   };
-  /* 首字下沉：找「正文第一段」。状态栏（data-fm-sbm）、其他插件面板、被美化卡片接管的块里的段落直接跳过，
-     继续往后找真正的正文；<style> / <script> 等不显示的文字也不能当作第一个字 */
+  /* 首字下沉：大字浮动在段落左上角，顶端对齐第一行文字（不是第一行的行框），底部补到整数行，
+     这样正文才会整齐地绕着它排。第一个有字的段落如果在状态栏里，跳过它去找真正的正文 */
   const dcSkip = '[data-fm-sbm],[data-fm-ext],[data-fm-th],details,iframe';
   const dcHid = 'style,script,noscript,template,textarea,svg';
   const dcNode = p => {
     const w = doc.createTreeWalker(p, 4, { acceptNode: x => (x.nodeValue.trim() && !(x.parentElement && x.parentElement.closest(dcHid))) ? 1 : 3 });
     return w.nextNode();
   };
+  const dcUnwrap = sp => { const par = sp.parentNode; if (!par) return; while (sp.firstChild) par.insertBefore(sp.firstChild, sp); sp.remove(); par.normalize(); };
   const dcWrap = mt => {
     try {
-      if (mt.querySelector('[data-fm-dc]')) return;
-      let p = null, n = null, pass2 = null;
+      const N = (S.fmt && S.fmt.size != null) ? S.fmt.size : 3, sig = String(N);
+      const ex = mt.querySelector('[data-fm-dc]');
+      if (ex) { if (ex.getAttribute('data-fm-dc') === sig) return; dcUnwrap(ex); }
+      let p = null, n = null;
       for (const x of mt.querySelectorAll('p')) {
         const t = dcNode(x); if (!t) continue;
-        if (x.closest('blockquote')) return;   /* 第一段是引用：和原来一样不下沉 */
-        const bad = x.closest(dcSkip);
-        if (!bad) { p = x; n = t; break; }
-        /* 备用：整条正文被一层「像状态栏」的外壳包住时（外壳里所有段落都在里面），退而用外壳里的第一段 */
-        if (!pass2 && !bad.matches('[data-fm-ext],[data-fm-th],details,iframe') && !bad.closest('[data-fm-ext],[data-fm-th],details,iframe')) pass2 = [x, t];
+        if (x.closest('blockquote')) return;
+        if (x.closest(dcSkip)) continue;
+        p = x; n = t; break;
       }
-      if (!p && pass2) { p = pass2[0]; n = pass2[1]; }
       if (!p || !n) return;
       const m = /^(\s*)([“"‘'「『（《〈【(\[]*[^\s])/u.exec(n.nodeValue); if (!m) return;
       const mid = m[1].length ? n.splitText(m[1].length) : n;
       if (mid.length > m[2].length) mid.splitText(m[2].length);
-      const sp = doc.createElement('span'); sp.setAttribute('data-fm-dc', '1');
+      const sp = doc.createElement('span'); sp.setAttribute('data-fm-dc', sig);
       mid.parentNode.insertBefore(sp, mid); sp.appendChild(mid);
+      /* 量出这一段的字号和行高（px），算大字的上下边距 */
+      const cs = P.getComputedStyle(p);
+      const f = parseFloat(cs.fontSize) || 16; let h = parseFloat(cs.lineHeight); if (!(h > 0)) h = f * 1.5;
+      const big = N * f, top = Math.max(0, (h - f) / 2), lines = Math.max(2, Math.ceil((top + big) / h - 0.02));
+      const bot = Math.max(0, lines * h - top - big);
+      sp.style.setProperty('--fm-dch', big + 'px');
+      sp.style.setProperty('--fm-dct', top + 'px');
+      sp.style.setProperty('--fm-dcb', bot + 'px');
     } catch (e) {}
   };
   const dcClr = () => doc.querySelectorAll('[data-fm-dc]').forEach(sp => { const par = sp.parentNode; if (!par) return; while (sp.firstChild) par.insertBefore(sp.firstChild, sp); sp.remove(); par.normalize(); });
@@ -2014,6 +2025,7 @@
           + selRow('data-fmt="1"', FM.family, true, '首字字体'));
     const sw2 = `<div class="fm-card"><div class="fm-prw"><span class="fm-pl">恢复手机系统字体</span>${swH('gsys', g.sys)}</div><div class="fm-sub">开启后强制使用手机系统字体</div></div>
       ${fmtH}
+      <div class="fm-gh"><span>状态栏</span></div>
       <div class="fm-card"><div class="fm-prw"><span class="fm-pl">状态栏字体同步</span>${swH('gsbar', g.sbar)}</div><div class="fm-sub">开启后状态栏字体样式跟随修改</div>
       ${sbFont}
       ${sbSizeH}${sbSizeB}${sbWeightH}${sbWeightB}
