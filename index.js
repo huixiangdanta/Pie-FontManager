@@ -71,7 +71,7 @@
   const newGroup = () => ({ family: '', size: null, lineHeight: null, para: null, ls: null, pad: null, weight: null, bold: false, thin: false, sys: false, sbar: false, numSys: true, sbSize: null, sbWeight: null, sbFamily: '', sbColor: '', sbScale: null, sbShrink: null, sbBold: false, sbThin: false, lang: {} });
   const newFx = () => ({ line: '', lineColor: '', lpos: '', lth: null, loff: null, lbh: null, lpx: null, dsz: '', dpx: null, dgap: null, lround: '', lrad: null, mark: '', markColor: '', grad: '', markColor2: '', round: '', rad: null, mh: null, mpx: null, mwrap: false, open: false });
   const newCx = () => ({ family: '', size: null, weight: null, bold: false, thin: false });
-  const newFmt = () => ({ mode: '', indent: null, size: null, weight: null, italic: false, color: '', family: '' });
+  const newFmt = () => ({ mode: '', indent: null, size: null, lines: null, weight: null, italic: false, color: '', family: '' });
   const newTh = () => ({ family: '', color: '', bg: '', auto: false, size: null, weight: null, sel: '' });
   const UD = { fs: 13, pw: 330, ph: 520, ballTr: 0, ballSize: 44, ballIconSize: 50, panelTr: 0 };
   const DEFUI = () => ({ bg: 'gray', custom: '#f4f4f5', panel: null, btn: null, pw: null, ph: null, fs: null, fc: '', pf: '', ball: false, ballV: 2, v3: 1, ballHidden: false, ballColor: '', ballFollow: false, ballTr: null, ballSize: null, ballShape: 'circle', ballBorder: true, ballBorderColor: '', ballDot: '', ballDotOff: '', ballDotOn: false, ballDotBorder: true, ballDotBorderColor: '', ballIcon: 'star', ballIconSolid: false, panelTr: null, ballIconSize: null, ballIconColor: '', v5: 1, v6: 1, v7: 1, v8: 1, fold: { builtin: true, mine: false, libMine: false, libBuiltin: true, lang: false, pv: false, pvSaved: false, theme: false, recipe: false, fontList: false, ballShape: true, ballColorSec: true, ballSizeSec: true, ballTrSec: true, ballBorderSec: true, ballDotSec: true, ballIconSec: true, sbSize: true, sbWeight: true } });
@@ -247,7 +247,7 @@
         s.extSel = typeof o.extSel === 'string' ? o.extSel : '';
         s.th = newTh();
         s.fmt = newFmt();
-        if (o.fmt && typeof o.fmt === 'object') { const t = o.fmt; s.fmt.mode = ['indent', 'drop'].includes(t.mode) ? t.mode : ''; s.fmt.family = fixVal(t.family); s.fmt.italic = !!t.italic; s.fmt.color = typeof t.color === 'string' ? t.color : ''; for (const k of ['indent', 'size', 'weight']) s.fmt[k] = (t[k] !== null && t[k] !== '' && Number.isFinite(+t[k])) ? +t[k] : null; }
+        if (o.fmt && typeof o.fmt === 'object') { const t = o.fmt; s.fmt.mode = ['indent', 'drop'].includes(t.mode) ? t.mode : ''; s.fmt.family = fixVal(t.family); s.fmt.italic = !!t.italic; s.fmt.color = typeof t.color === 'string' ? t.color : ''; for (const k of ['indent', 'size', 'lines', 'weight']) s.fmt[k] = (t[k] !== null && t[k] !== '' && Number.isFinite(+t[k])) ? +t[k] : null; }
         if (o.th && typeof o.th === 'object') { const t = o.th; s.th.family = fixVal(t.family); s.th.auto = !!t.auto; for (const k of ['color', 'bg', 'sel']) s.th[k] = typeof t[k] === 'string' ? t[k] : ''; for (const k of ['size', 'weight']) s.th[k] = (t[k] !== null && t[k] !== '' && Number.isFinite(+t[k])) ? +t[k] : null; }
         s.bdel = Array.isArray(o.bdel) ? o.bdel.filter(k => PRE_MAP[k]) : []; s.lang = (o.lang && typeof o.lang === 'object') ? o.lang : {};
         s.bfams = {}; if (o.bfams && typeof o.bfams === 'object') for (const k of Object.keys(o.bfams)) if (PRE_MAP[k] && Array.isArray(o.bfams[k])) s.bfams[k] = o.bfams[k].filter(x => typeof x === 'string' && x).slice(0, 8);
@@ -983,7 +983,7 @@
     { const fm = S.fmt || {};
       if (fm.mode === 'indent') css += `${T}>p${X}${nsb}{text-indent:${fm.indent ?? 2}em!important}\n`;
       else if (fm.mode === 'drop') {
-        const cap = ['float:left', `font-size:${fm.size ?? 3}em`, 'line-height:var(--fm-dch,1)', 'margin:var(--fm-dct,0) .1em var(--fm-dcb,0) 0', 'padding:0', 'text-indent:0', 'letter-spacing:0', 'vertical-align:top'], ff = resolveFamily(fm.family);
+        const cap = ['float:left', `font-size:var(--fm-dcs,${fm.size ?? 3}em)`, 'line-height:var(--fm-dch,1)', 'margin:var(--fm-dct,0) .1em var(--fm-dcb,0) 0', 'padding:0', 'text-indent:0', 'letter-spacing:0', 'vertical-align:top'], ff = resolveFamily(fm.family);
         if (fm.weight != null) cap.push(...weightDecls(fm.weight));
         if (fm.italic) cap.push('font-style:italic');
         if (colOK(fm.color)) cap.push(`color:${fm.color}`, '-webkit-text-fill-color:currentcolor');
@@ -1192,6 +1192,7 @@
       if (styleEl.textContent !== plain) styleEl.textContent = plain;
       topEl.textContent = top;
     }
+    dcGen++; try { dcFix(); } catch (e) {}
     try { inSoon(); } catch (e) {}
   }
   let applyT = 0;
@@ -1473,12 +1474,31 @@
     const w = doc.createTreeWalker(p, 4, { acceptNode: x => (x.nodeValue.trim() && !(x.parentElement && x.parentElement.closest(dcHid))) ? 1 : 3 });
     return w.nextNode();
   };
+  let dcGen = 0;
   const dcUnwrap = sp => { const par = sp.parentNode; if (!par) return; while (sp.firstChild) par.insertBefore(sp.firstChild, sp); sp.remove(); par.normalize(); };
+  /* 量这一段的字号 / 行高，算出大字的字号、上边距、下边距：
+     大字顶端对齐第一行文字，占满「下沉行数」行；只填行数 = 自动按行数定字号；只填大小 = 行数自动；都填 = 字号按大小、至少占满行数 */
+  const dcMeasure = sp => {
+    try {
+      const p = sp.closest('p'); if (!p) return;
+      const fm = S.fmt || {}, cs = P.getComputedStyle(p);
+      const f = parseFloat(cs.fontSize) || 16; let h = parseFloat(cs.lineHeight); if (!(h > 0)) h = f * 1.5;
+      const top = Math.max(0, (h - f) / 2), hasN = fm.size != null && fm.size > 0, hasL = fm.lines != null && fm.lines >= 1;
+      let lines = hasL ? Math.min(12, Math.max(1, Math.round(fm.lines))) : 2, big;
+      if (hasN) big = fm.size * f; else big = (lines - 1) * h + f;
+      lines = Math.max(lines, Math.ceil((top + big) / h - 0.02));
+      const bot = Math.max(0, lines * h - top - big);
+      sp.style.setProperty('--fm-dch', big + 'px');
+      sp.style.setProperty('--fm-dct', top + 'px');
+      sp.style.setProperty('--fm-dcb', bot + 'px');
+      if (hasN) sp.style.removeProperty('--fm-dcs'); else sp.style.setProperty('--fm-dcs', big + 'px');
+      sp.__dcg = dcGen;
+    } catch (e) {}
+  };
   const dcWrap = mt => {
     try {
-      const N = (S.fmt && S.fmt.size != null) ? S.fmt.size : 3, sig = String(N);
       const ex = mt.querySelector('[data-fm-dc]');
-      if (ex) { if (ex.getAttribute('data-fm-dc') === sig) return; dcUnwrap(ex); }
+      if (ex) { if (ex.__dcg !== dcGen) dcMeasure(ex); return; }
       let p = null, n = null;
       for (const x of mt.querySelectorAll('p')) {
         const t = dcNode(x); if (!t) continue;
@@ -1490,16 +1510,9 @@
       const m = /^(\s*)([“"‘'「『（《〈【(\[]*[^\s])/u.exec(n.nodeValue); if (!m) return;
       const mid = m[1].length ? n.splitText(m[1].length) : n;
       if (mid.length > m[2].length) mid.splitText(m[2].length);
-      const sp = doc.createElement('span'); sp.setAttribute('data-fm-dc', sig);
+      const sp = doc.createElement('span'); sp.setAttribute('data-fm-dc', '1');
       mid.parentNode.insertBefore(sp, mid); sp.appendChild(mid);
-      /* 量出这一段的字号和行高（px），算大字的上下边距 */
-      const cs = P.getComputedStyle(p);
-      const f = parseFloat(cs.fontSize) || 16; let h = parseFloat(cs.lineHeight); if (!(h > 0)) h = f * 1.5;
-      const big = N * f, top = Math.max(0, (h - f) / 2), lines = Math.max(2, Math.ceil((top + big) / h - 0.02));
-      const bot = Math.max(0, lines * h - top - big);
-      sp.style.setProperty('--fm-dch', big + 'px');
-      sp.style.setProperty('--fm-dct', top + 'px');
-      sp.style.setProperty('--fm-dcb', bot + 'px');
+      dcMeasure(sp);
     } catch (e) {}
   };
   const dcClr = () => doc.querySelectorAll('[data-fm-dc]').forEach(sp => { const par = sp.parentNode; if (!par) return; while (sp.firstChild) par.insertBefore(sp.firstChild, sp); sp.remove(); par.normalize(); });
@@ -2020,7 +2033,7 @@
     const fmtH = S.scope !== 'text' ? '' : `<div class="fm-gh"><span>特殊格式</span></div>` + seg([['indent', '首行缩进'], ['drop', '首字下沉']], 'fmmode', FM.mode)
       + (!FM.mode ? '' : FM.mode === 'indent'
         ? prow('data-fmt="1"', FM, [['indent', '缩进字数', '字']], { indent: 2 })
-        : prow('data-fmt="1"', FM, [['size', '首字大小', '倍'], ['weight', '首字粗细', '']], { size: 3, weight: '默认' })
+        : prow('data-fmt="1"', FM, [['lines', '下沉行数', '行'], ['size', '首字大小（倍）', ''], ['weight', '首字粗细', '']], { lines: 2, size: '自动', weight: '默认' })
           + `<div class="fm-card"><div class="fm-prw"><span class="fm-pl">首字斜体</span>${swH('fmit', FM.italic)}</div><div class="fm-prw" data-fmc="1"><span class="fm-pl">首字颜色</span>${colorCtl(FM.color, '默认', '')}<button class="fm-ib sm" data-act="fmcrs">${IC.reset}</button></div></div>`
           + selRow('data-fmt="1"', FM.family, true, '首字字体'));
     const sw2 = `<div class="fm-card"><div class="fm-prw"><span class="fm-pl">恢复手机系统字体</span>${swH('gsys', g.sys)}</div><div class="fm-sub">开启后强制使用手机系统字体</div></div>
