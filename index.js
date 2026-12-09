@@ -885,7 +885,11 @@
       if (fam) pd.push(`font-family:${fam}`);
       if (g.size != null && !o.famDesc) pd.push(`font-size:${g.size}px`);
       if (g.weight != null && !o.famDesc) pd.push(...weightDecls(g.weight));
-      if (pd.length) css += pse(base, xb, wrap(pd), o.famDesc ? ['::before', '::after'] : null);
+      /* 行内元素（对话 / 斜体 / 粗体等）用了渐变色时，不能再给 ::first-line 写规则：
+         Chromium 内核浏览器里只要段落有 ::first-line 样式，行内元素 background-clip:text 的渐变在「第一行」就画不出来，
+         文字又是透明的，结果第一行整个消失。所以这种情况下只处理 ::before / ::after / ::first-letter */
+      const gInl = CKEYS.some(k => k !== 'text' && gParse((EF.colors || {})[k]).dir);
+      if (pd.length) css += pse(base, xb, wrap(pd), o.famDesc ? ['::before', '::after'] : (gInl ? ['::before', '::after', '::first-letter'] : null));
       if (g.para != null) css += `${base} p${xb}{margin-top:0!important;margin-bottom:${g.para}px!important}\n`;
       if (!fam && gsk) css += `${sel(base, '*', xb)}{font-family:${gsk},var(--mainFontFamily),system-ui,sans-serif!important}\n`;
       css += markerCss(g, base, xb);
