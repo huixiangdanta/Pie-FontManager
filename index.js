@@ -600,9 +600,29 @@
     }
     return (bs >= 0.25 && bs - sec >= 0.05 && LGACT.has(best)) ? best : '';
   }
+  /* 把文字切成「引号对话」和「句子」两种片段；所有字符都会被某个片段覆盖，不会丢字 */
+  const JA_SEG = /[「『“][^」』”]*[」』”]?|[^「『“。！？!?\n]+[。！？!?…]*|[\s\S]/g;
+  function jaWrap(b) {
+    const w = doc.createTreeWalker(b, 4, { acceptNode: n => (!n.nodeValue.trim() || (n.parentElement && n.parentElement.closest('[data-fm-lgs],code,pre'))) ? 2 : 1 });
+    const nodes = []; while (w.nextNode()) nodes.push(w.currentNode);
+    for (const t of nodes) {
+      const txt = t.nodeValue; if (!KANA.test(txt)) continue;
+      const segs = txt.match(JA_SEG) || [txt], frag = doc.createDocumentFragment();
+      let buf = '', bufJa = null;
+      const flush = () => { if (!buf) return; if (bufJa) { const s = doc.createElement('span'); s.setAttribute('data-fm-lg', 'ja'); s.setAttribute('data-fm-lgs', ''); s.textContent = buf; frag.appendChild(s); } else frag.appendChild(doc.createTextNode(buf)); buf = ''; };
+      for (const g of segs) { const j = KANA.test(g); if (bufJa !== null && j !== bufJa) flush(); bufJa = j; buf += g; }
+      flush();
+      t.parentNode.replaceChild(frag, t);
+    }
+  }
+  function jaUnwrap(root) {
+    const ps = new Set();
+    root.querySelectorAll('span[data-fm-lgs]').forEach(s => { const p = s.parentNode; if (!p) return; p.replaceChild(doc.createTextNode(s.textContent), s); ps.add(p); });
+    ps.forEach(p => { try { p.normalize(); } catch (x) {} });
+  }
   function lgFix() {
     if (!S.enabled || !LGACT.size) {
-      if (lgMarked) { doc.querySelectorAll('[data-fm-lg]').forEach(e => e.removeAttribute('data-fm-lg')); lgMarked = false; lgSig = new WeakMap(); }
+      if (lgMarked) { jaUnwrap(doc); doc.querySelectorAll('[data-fm-lg]').forEach(e => e.removeAttribute('data-fm-lg')); lgMarked = false; lgSig = new WeakMap(); }
       return;
     }
     lgMarked = true;
@@ -616,6 +636,9 @@
       const bl = m.querySelectorAll(LGBLK), list = bl.length ? [...bl] : [m];
       for (const b of list) {
         const k = lgDetect(b.textContent || '');
+        jaUnwrap(b);
+        /* 日文：不再给整段打标记，只把含假名的句子 / 引号对话包成 span，同段里的中文正文不受影响 */
+        if (k === 'ja') { if (b.hasAttribute('data-fm-lg')) b.removeAttribute('data-fm-lg'); jaWrap(b); continue; }
         if (k) { if (b.getAttribute('data-fm-lg') !== k) b.setAttribute('data-fm-lg', k); } else if (b.hasAttribute('data-fm-lg')) b.removeAttribute('data-fm-lg');
       }
     });
