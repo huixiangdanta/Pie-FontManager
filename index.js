@@ -1149,7 +1149,9 @@
     });
   }
   let EXTCS = '', mkSig = '';
-  const extSelOK = () => { const x = (S.extSel || '').trim(); if (!x) return ''; try { doc.querySelector(x); return x; } catch (e) { return ''; } };
+  /* 段评（rdpc）插件：正文段落末尾的评论数字和它弹出的面板，按「其他插件」处理——不套用管理器的字号 / 字体，并固定它原本的大小 */
+  const RDPC = '[class*="rdpc" i],[id*="rdpc" i]';
+  const extSelOK = () => { const x = (S.extSel || '').trim(); if (x) { try { doc.querySelector(x); return RDPC + ',' + x; } catch (e) {} } return RDPC; };
   const extBodyOk = n => { try { return n.nodeType === 1 && !INITB.has(n) && !NOT_PANEL.has(n.tagName) && !/^fm-/.test(n.id || '') && !n.matches(CORE_DYN); } catch (e) { return false; } };
   function mkSb(n) {
     try { if (n.matches(SBS)) n.setAttribute('data-fm-sbm', '1'); n.querySelectorAll(SBS).forEach(e => e.setAttribute('data-fm-sbm', '1')); } catch (e) {}
@@ -1212,6 +1214,31 @@
       e.setAttribute('data-fm-ep', set.length ? set.join(',') : '-');
     });
   }
+  /* 段评（rdpc）的评论数字：段评脚本把它的字号写成「所在段落字号的百分比」（行内 !important，样式表压不过），
+     所以正文字号一改大，数字也跟着变大。这里量出段落「原本」的字号和现在的字号，用 zoom 把数字缩放回原本大小。
+     分两步：rdMeasure 在关掉样式表时量原本字号，rdApply 在样式表恢复后量现在的字号并写入 zoom */
+  let rdGen = 0, rdTheme = null, rdPend = [];
+  const rdPar = m => m.parentElement || m;
+  function rdMeasure() {
+    rdPend = [];
+    const all = doc.querySelectorAll('#chat .rdpc-marker');
+    if (!S.enabled) { all.forEach(m => { if (m.hasAttribute('data-fm-rg')) { m.style.removeProperty('zoom'); m.removeAttribute('data-fm-rg'); } }); return; }
+    const th = curTheme(); if (rdTheme !== th) { rdTheme = th; rdGen++; }
+    const todo = [...all].filter(m => m.getAttribute('data-fm-rg') !== String(rdGen));
+    if (!todo.length) return;
+    sheetsOff();
+    try { rdPend = todo.map(m => [m, parseFloat(P.getComputedStyle(rdPar(m)).fontSize) || 0]); }
+    finally { sheetsOn(); }
+  }
+  function rdApply() {
+    const list = rdPend; rdPend = [];
+    for (const [m, orig] of list) {
+      if (!m.isConnected) continue;
+      const cur = parseFloat(P.getComputedStyle(rdPar(m)).fontSize) || 0, z = orig && cur ? orig / cur : 1;
+      if (Math.abs(z - 1) < 0.01) m.style.removeProperty('zoom'); else m.style.setProperty('zoom', z.toFixed(4), 'important');
+      m.setAttribute('data-fm-rg', String(rdGen));
+    }
+  }
   function apply() {
     const cssAll = buildCSS();
     try { markAll(); } catch (x) {}
@@ -1219,7 +1246,7 @@
     try { ensureLang(); } catch (x) {}
     const top = '@layer fmtop;' + (cssAll ? `@layer fmtop{${cssAll}}` : '');
     if (top !== lastTop) {
-      lastTop = top; sbDirty = true; scDirty = true; ifrGen++;
+      lastTop = top; sbDirty = true; scDirty = true; ifrGen++; rdGen++;
       /* 支持 @layer 时，只保留最高优先级的这一份（另一份重复的样式会让整页多做一遍样式计算） */
       const plain = LAYER_OK ? '' : cssAll;
       if (styleEl.textContent !== plain) styleEl.textContent = plain;
@@ -1583,8 +1610,9 @@
     if (full) { try { markAll(true); } catch (x) {} }
     /* 需要读「原本样式」的几项放在一起，只关一次样式表 */
     offHold = true;
-    try { try { sbFix(); } catch (x) {} try { extFix(); } catch (x) {} try { topFix(); } catch (x) {} }
+    try { try { sbFix(); } catch (x) {} try { extFix(); } catch (x) {} try { topFix(); } catch (x) {} try { rdMeasure(); } catch (x) {} }
     finally { sheetsFlush(); }
+    try { rdApply(); } catch (x) {}
     try { thAuto(); } catch (x) {}
     try { sbScaleFix(); } catch (x) {} try { iframeFix(); } catch (x) {}
     inCost = P.performance.now() - t0; lastRun = Date.now();
@@ -1602,7 +1630,7 @@
             if (mine(m.target)) continue;
             any = true;
             const inChat = !!(m.target.closest && m.target.closest('#chat')), atBody = m.target === doc.body;
-            for (const n of m.addedNodes) if (n.nodeType === 1) { add.push(n); if (S.enabled) { mkSb(n); if (thOn()) mkTh(n); if (!inChat) mkExt(n, atBody); } }
+            for (const n of m.addedNodes) if (n.nodeType === 1) { add.push(n); if (S.enabled) { mkSb(n); if (thOn()) mkTh(n); if (!inChat) mkExt(n, atBody); else if (EXTCS) mkExt(n, false); } }
             if (LGACT.size) { try { const mt = m.target.closest && m.target.closest('.mes_text'); if (mt) lgDirty.add(mt); } catch (x) {} }
           }
           if (any) inSoon(add);
