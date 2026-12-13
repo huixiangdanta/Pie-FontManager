@@ -912,7 +912,8 @@
          Chromium 内核浏览器里只要段落有 ::first-line 样式，行内元素 background-clip:text 的渐变在「第一行」就画不出来，
          文字又是透明的，结果第一行整个消失。所以这种情况下只处理 ::before / ::after / ::first-letter */
       const gInl = CKEYS.some(k => k !== 'text' && gParse((EF.colors || {})[k]).dir);
-      if (pd.length) css += pse(base, xb, wrap(pd), o.famDesc ? ['::before', '::after'] : (gInl ? ['::before', '::after', '::first-letter'] : null));
+      /* 弹窗提示左侧的图案常是美化用 ::before 画的图标字，全局字体不能盖掉它的字体和粗细 */
+      if (pd.length) css += pse(base, o.famDesc ? xb + ':not(.toast)' : xb, wrap(pd), o.famDesc ? ['::before', '::after'] : (gInl ? ['::before', '::after', '::first-letter'] : null));
       if (g.para != null) css += `${base} p${xb}{margin-top:0!important;margin-bottom:${g.para}px!important}\n`;
       if (!fam && gsk) css += `${sel(base, '*', xb)}{font-family:${gsk},var(--mainFontFamily),system-ui,sans-serif!important}\n`;
       css += markerCss(g, base, xb);
