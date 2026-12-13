@@ -952,7 +952,12 @@
       if (CH.ls != null) d.push(`letter-spacing:${CH.ls}px`);
       if (CH.weight != null) d.push(...weightDecls(CH.weight));
       d.push(...boostDecls(CH, thinC));
-      if (d.length) css += `${R} body [data-fm-bar][data-fm-bar][data-fm-bar]{${wrap(d)}}\n`;
+      if (d.length) {
+        const at = a => `${R} body ${`[${a}]`.repeat(3)}`;
+        css += `${at('data-fm-bar')}{${wrap(d)}}\n`;
+        css += `${at('data-fm-bar')}::placeholder{${wrap(d)}}\n`;   /* 输入框占位文字要单独写 */
+        css += `${at('data-fm-barb')}::before{${wrap(d)}}\n${at('data-fm-bara')}::after{${wrap(d)}}\n`;   /* 美化用伪元素写的文字 */
+      }
     }
     if (CH.size != null) css += `${R} #chat{--mainFontSize:${CH.size}px!important}\n`;
     const T = `${R} #chat .mes_text`;
@@ -1638,17 +1643,29 @@
   }
   /* 顶栏底栏：只标记直接带文字的元素和输入框；图标类名、图标字符都跳过 */
   const BARS = '#top-bar,#top-settings-holder,#extensionTopBar,#form_sheld';
+  /* 伪元素里写的是文字才算（含字母 / 汉字 / 数字）；图标字体、符号、emoji 装饰一律不算 */
+  const pseudoText = (el, ps) => {
+    const c = P.getComputedStyle(el, ps), v = c.content || '';
+    return /^["']/.test(v) && /[\p{L}\p{N}]/u.test(v) && !/awesome|icon|material|symbol/i.test(c.fontFamily);
+  };
   function barFix() {
-    const on = !!(S.enabled && (EF || S).g.chat.bars), keep = new Set();
+    const on = !!(S.enabled && (EF || S).g.chat.bars);
+    const keep = { 'data-fm-bar': new Set(), 'data-fm-barb': new Set(), 'data-fm-bara': new Set() };
     if (on) doc.querySelectorAll(BARS).forEach(root => [root, ...root.querySelectorAll('*')].forEach(el => {
-      if (el.closest('.drawer-content,.popup,#fm-panel,#fm-btn,#fm-wand,svg')) return;
-      if (el.matches('.fa,[class*="fa-"],[class*="material-"]')) return;
-      const text = el.matches('textarea,select,input:not([type]),input[type="text"],input[type="search"]')
-        || [...el.childNodes].some(n => n.nodeType === 3 && n.nodeValue.trim() && !/^[\s\uE000-\uF8FF]+$/.test(n.nodeValue));
-      if (text) keep.add(el);
+      try {
+        if (el.closest('.drawer-content,.popup,#fm-panel,#fm-btn,#fm-wand,svg')) return;
+        if (pseudoText(el, '::before')) keep['data-fm-barb'].add(el);
+        if (pseudoText(el, '::after')) keep['data-fm-bara'].add(el);
+        if (el.matches('.fa,[class*="fa-"],[class*="material-"]')) return;
+        const text = el.matches('textarea,select,input:not([type]),input[type="text"],input[type="search"]')
+          || [...el.childNodes].some(n => n.nodeType === 3 && n.nodeValue.trim() && !/^[\s\uE000-\uF8FF]+$/.test(n.nodeValue));
+        if (text) keep['data-fm-bar'].add(el);
+      } catch (e) {}
     }));
-    doc.querySelectorAll('[data-fm-bar]').forEach(el => { if (!keep.has(el)) el.removeAttribute('data-fm-bar'); });
-    keep.forEach(el => { if (!el.hasAttribute('data-fm-bar')) el.setAttribute('data-fm-bar', '1'); });
+    for (const k in keep) {
+      doc.querySelectorAll(`[${k}]`).forEach(el => { if (!keep[k].has(el)) el.removeAttribute(k); });
+      keep[k].forEach(el => { if (!el.hasAttribute(k)) el.setAttribute(k, '1'); });
+    }
   }
   let dcOn = false;
   function dcFix(roots) {
@@ -3757,7 +3774,7 @@
     try { doc.querySelectorAll('[data-fm-sc]').forEach(scRestore); } catch (x) {}
     try { clearTimeout(tpT); tpClear(); } catch (x) {}
     try { dcClr(); } catch (x) {}
-    try { extUnpin(); doc.querySelectorAll('[data-fm-ext]').forEach(e => e.removeAttribute('data-fm-ext')); doc.querySelectorAll('[data-fm-bar]').forEach(e => e.removeAttribute('data-fm-bar')); doc.querySelectorAll('[data-fm-sbm]').forEach(e => e.removeAttribute('data-fm-sbm')); doc.querySelectorAll('[data-fm-th]').forEach(e => e.removeAttribute('data-fm-th')); doc.querySelectorAll('[data-fm-thb]').forEach(e => e.removeAttribute('data-fm-thb')); thClr(doc); doc.querySelectorAll('#chat iframe').forEach(f => { try { const d = f.contentDocument, st = d.getElementById('fm-ifr-style'); if (st) st.remove(); thClr(d); d.querySelectorAll('[data-fm-ith]').forEach(e => e.removeAttribute('data-fm-ith')); } catch (x) {} }); } catch (x) {}
+    try { extUnpin(); doc.querySelectorAll('[data-fm-ext]').forEach(e => e.removeAttribute('data-fm-ext')); ['data-fm-bar', 'data-fm-barb', 'data-fm-bara'].forEach(k => doc.querySelectorAll(`[${k}]`).forEach(e => e.removeAttribute(k))); doc.querySelectorAll('[data-fm-sbm]').forEach(e => e.removeAttribute('data-fm-sbm')); doc.querySelectorAll('[data-fm-th]').forEach(e => e.removeAttribute('data-fm-th')); doc.querySelectorAll('[data-fm-thb]').forEach(e => e.removeAttribute('data-fm-thb')); thClr(doc); doc.querySelectorAll('#chat iframe').forEach(f => { try { const d = f.contentDocument, st = d.getElementById('fm-ifr-style'); if (st) st.remove(); thClr(d); d.querySelectorAll('[data-fm-ith]').forEach(e => e.removeAttribute('data-fm-ith')); } catch (x) {} }); } catch (x) {}
     faces.forEach(f => { try { doc.fonts.delete(f); } catch (x) {} });
     doc.documentElement.removeAttribute('data-fm');
     delete P.__fm_cleanup;
