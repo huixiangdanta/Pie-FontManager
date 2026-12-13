@@ -1008,7 +1008,12 @@
       css += `${sels.join(',')}{${wrap(d)}}\n`;
     }
     { const fm = S.fmt || {};
-      if (fm.mode === 'indent') css += `${T}>p${X}${nsb}{text-indent:${fm.indent ?? 2}em!important}\n`;
+      if (fm.mode === 'indent') {
+        css += `${T}>p${X}${nsb}{text-indent:${fm.indent ?? 2}em!important}\n`;
+        /* 聊天气泡等不跟随首行缩进：段落里的元素不继承缩进；以气泡开头的段落本身也不缩进 */
+        css += `${T}>p${X}${nsb} :where(*){text-indent:0!important}\n`;
+        css += `${T}>p[data-fm-noin][data-fm-noin]${X}${nsb}{text-indent:0!important}\n`;
+      }
       else if (fm.mode === 'drop') {
         const cap = ['float:left', `font-size:var(--fm-dcs,${fm.size ?? 3}em)`, 'line-height:var(--fm-dch,1)', 'margin:var(--fm-dct,0) .1em var(--fm-dcb,0) 0', 'padding:0', 'text-indent:0', 'letter-spacing:0', 'vertical-align:top'], ff = resolveFamily(fm.family);
         if (fm.weight != null) cap.push(...weightDecls(fm.weight));
@@ -1252,7 +1257,7 @@
       if (styleEl.textContent !== plain) styleEl.textContent = plain;
       topEl.textContent = top;
     }
-    dcGen++; try { dcFix(); } catch (e) {}
+    dcGen++; try { dcFix(); } catch (e) {} try { noinFix(); } catch (e) {}
     try { inSoon(); } catch (e) {}
   }
   let applyT = 0;
@@ -1590,6 +1595,35 @@
     } catch (e) {}
   };
   const dcClr = () => doc.querySelectorAll('[data-fm-dc]').forEach(sp => { const par = sp.parentNode; if (!par) return; while (sp.firstChild) par.insertBefore(sp.firstChild, sp); sp.remove(); par.normalize(); });
+  /* 首行缩进：标记“本身是气泡”或“以气泡 / 图片开头”的段落 */
+  const isBox = el => {
+    if (/^(IMG|VIDEO|AUDIO|IFRAME|SVG|TABLE|DIV|BUTTON)$/i.test(el.tagName)) return true;
+    const c = P.getComputedStyle(el);
+    return !['inline', 'none', 'contents', 'ruby'].includes(c.display) || c.backgroundImage !== 'none' || !/^(transparent|rgba\(.*,\s*0\))$/.test(c.backgroundColor);
+  };
+  const noinMark = mt => {
+    for (const p of mt.children) {
+      if (p.tagName !== 'P') continue;
+      try {
+        const c = P.getComputedStyle(p);
+        let box = c.display !== 'block' || c.backgroundImage !== 'none' || !/^(transparent|rgba\(.*,\s*0\))$/.test(c.backgroundColor);
+        /* 沿着开头一层层往里找，直到碰到文字 */
+        for (let n = p.firstChild; n && !box;) {
+          if (n.nodeType === 8 || (n.nodeType === 3 && !n.nodeValue.trim())) { n = n.nextSibling; continue; }
+          if (n.nodeType !== 1) break;
+          if (isBox(n)) box = true; else n = n.firstChild;
+        }
+        if (box !== p.hasAttribute('data-fm-noin')) p.toggleAttribute('data-fm-noin', box);
+      } catch (e) {}
+    }
+  };
+  function noinFix(roots) {
+    if (!(S.enabled && S.fmt && S.fmt.mode === 'indent')) return;
+    const set = new Set();
+    if (!roots) doc.querySelectorAll('#chat .mes_text').forEach(m => set.add(m));
+    else roots.forEach(r => { try { const m = r.closest && r.closest('.mes_text'); if (m) set.add(m); if (r.querySelectorAll) r.querySelectorAll('.mes_text').forEach(x => set.add(x)); } catch (e) {} });
+    set.forEach(noinMark);
+  }
   let dcOn = false;
   function dcFix(roots) {
     if (!(S.enabled && S.fmt && S.fmt.mode === 'drop')) { if (dcOn) { dcClr(); dcOn = false; } return; }
@@ -1606,7 +1640,7 @@
     const roots = full ? null : [...inRoots];
     fullNext = false; inRoots.clear();
     const t0 = P.performance.now();
-    try { inlineFix(roots); } catch (x) {} try { dcFix(roots); } catch (x) {} try { lgFix(); } catch (x) {}
+    try { inlineFix(roots); } catch (x) {} try { dcFix(roots); } catch (x) {} try { noinFix(roots); } catch (x) {} try { lgFix(); } catch (x) {}
     if (full) { try { markAll(true); } catch (x) {} }
     /* 需要读「原本样式」的几项放在一起，只关一次样式表 */
     offHold = true;
