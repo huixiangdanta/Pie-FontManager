@@ -68,7 +68,7 @@
   const CKEYS = CITEMS.map(c => c[0]);
   const STYLE_ITEMS = CITEMS.filter(c => c[0] !== 'text');
   const STYLE_KEYS = STYLE_ITEMS.map(c => c[0]);
-  const newGroup = () => ({ family: '', size: null, lineHeight: null, para: null, ls: null, pad: null, weight: null, bold: false, thin: false, sys: false, sbar: false, numSys: true, sbSize: null, sbWeight: null, sbFamily: '', sbColor: '', sbScale: null, sbShrink: null, sbBold: false, sbThin: false, lang: {} });
+  const newGroup = () => ({ family: '', size: null, lineHeight: null, para: null, ls: null, pad: null, weight: null, bold: false, thin: false, sys: false, sbar: false, numSys: true, sbSize: null, sbWeight: null, sbFamily: '', sbColor: '', sbScale: null, sbShrink: null, sbBold: false, sbThin: false, bars: false, lang: {} });
   const newFx = () => ({ line: '', lineColor: '', lpos: '', lth: null, loff: null, lbh: null, lpx: null, dsz: '', dpx: null, dgap: null, lround: '', lrad: null, mark: '', markColor: '', grad: '', markColor2: '', round: '', rad: null, mh: null, mpx: null, mwrap: false, open: false });
   const newCx = () => ({ family: '', size: null, weight: null, bold: false, thin: false });
   const newFmt = () => ({ mode: '', indent: null, size: null, lines: null, weight: null, italic: false, color: '', family: '' });
@@ -259,7 +259,7 @@
     if (s.pv.src !== 'auto' && !TCODE[s.pv.src]) s.pv.src = 'auto';
     if (!TCODE[s.pv.tgt]) s.pv.tgt = 'en';
     if (typeof s.pv.custom !== 'string') s.pv.custom = '';
-    for (const k of GROUPS) { s.g[k].family = fixVal(s.g[k].family); s.g[k].bold = !!s.g[k].bold; s.g[k].thin = !!s.g[k].thin && !s.g[k].bold; s.g[k].sys = !!s.g[k].sys; s.g[k].sbar = !!s.g[k].sbar; s.g[k].numSys = s.g[k].numSys !== false; for (const p of ['sbSize', 'sbWeight']) { const v = s.g[k][p]; s.g[k][p] = (typeof v === 'number' && isFinite(v)) ? v : null; } s.g[k].sbFamily = fixVal(s.g[k].sbFamily); s.g[k].sbColor = typeof s.g[k].sbColor === 'string' ? s.g[k].sbColor.trim() : ''; { const v = s.g[k].sbScale; s.g[k].sbScale = (typeof v === 'number' && isFinite(v) && v > 0 && v <= 10) ? v : null; } { const v = s.g[k].sbShrink; s.g[k].sbShrink = (typeof v === 'number' && isFinite(v) && v > 0 && v <= 10) ? v : null; } s.g[k].sbBold = !!s.g[k].sbBold; s.g[k].sbThin = !!s.g[k].sbThin && !s.g[k].sbBold; }
+    for (const k of GROUPS) { s.g[k].family = fixVal(s.g[k].family); s.g[k].bold = !!s.g[k].bold; s.g[k].thin = !!s.g[k].thin && !s.g[k].bold; s.g[k].sys = !!s.g[k].sys; s.g[k].sbar = !!s.g[k].sbar; s.g[k].bars = !!s.g[k].bars; s.g[k].numSys = s.g[k].numSys !== false; for (const p of ['sbSize', 'sbWeight']) { const v = s.g[k][p]; s.g[k][p] = (typeof v === 'number' && isFinite(v)) ? v : null; } s.g[k].sbFamily = fixVal(s.g[k].sbFamily); s.g[k].sbColor = typeof s.g[k].sbColor === 'string' ? s.g[k].sbColor.trim() : ''; { const v = s.g[k].sbScale; s.g[k].sbScale = (typeof v === 'number' && isFinite(v) && v > 0 && v <= 10) ? v : null; } { const v = s.g[k].sbShrink; s.g[k].sbShrink = (typeof v === 'number' && isFinite(v) && v > 0 && v <= 10) ? v : null; } s.g[k].sbBold = !!s.g[k].sbBold; s.g[k].sbThin = !!s.g[k].sbThin && !s.g[k].sbBold; }
     s.g.global.pad = null;
     for (const k of STYLE_KEYS) {
       const f = s.fx[k], pick = (v, arr) => arr.includes(v) ? v : '', num = v => (typeof v === 'number' && isFinite(v)) ? v : null;
@@ -943,6 +943,17 @@
       if (GM.size != null) css += `${P} .inline-drawer-content${X},${P} .inline-drawer-content *${X}{font-size:${GM.size}px!important}\n`;
     }
     css += grp(CH, `${R} #chat`, { sbar: G.chat.sbar });
+    /* 聊天页字体带上顶栏底栏：只作用在 barFix 标记出的“文字元素”上，图标不动 */
+    if (G.chat.bars) {
+      const d = [], f = famN(CH);
+      if (f) d.push(`font-family:${f}`, '-webkit-text-stroke:0', 'text-shadow:none', 'font-variation-settings:normal');
+      if (CH.size != null) d.push(`font-size:${CH.size}px`);
+      if (CH.lineHeight != null) d.push(`line-height:${CH.lineHeight}`);
+      if (CH.ls != null) d.push(`letter-spacing:${CH.ls}px`);
+      if (CH.weight != null) d.push(...weightDecls(CH.weight));
+      d.push(...boostDecls(CH, thinC));
+      if (d.length) css += `${R} body [data-fm-bar][data-fm-bar][data-fm-bar]{${wrap(d)}}\n`;
+    }
     if (CH.size != null) css += `${R} #chat{--mainFontSize:${CH.size}px!important}\n`;
     const T = `${R} #chat .mes_text`;
     const uM = ownS(G.user) ? mergeG(GG, G.chat, GT, G.user) : TX, cM = ownS(G.char) ? mergeG(GG, G.chat, GT, G.char) : TX;
@@ -1258,7 +1269,7 @@
       if (styleEl.textContent !== plain) styleEl.textContent = plain;
       topEl.textContent = top;
     }
-    dcGen++; try { dcFix(); } catch (e) {} try { noinFix(); } catch (e) {}
+    dcGen++; try { dcFix(); } catch (e) {} try { noinFix(); } catch (e) {} try { barFix(); } catch (e) {}
     try { inSoon(); } catch (e) {}
   }
   let applyT = 0;
@@ -1625,6 +1636,20 @@
     else roots.forEach(r => { try { const m = r.closest && r.closest('.mes_text'); if (m) set.add(m); if (r.querySelectorAll) r.querySelectorAll('.mes_text').forEach(x => set.add(x)); } catch (e) {} });
     set.forEach(noinMark);
   }
+  /* 顶栏底栏：只标记直接带文字的元素和输入框；图标类名、图标字符都跳过 */
+  const BARS = '#top-bar,#top-settings-holder,#extensionTopBar,#form_sheld';
+  function barFix() {
+    const on = !!(S.enabled && (EF || S).g.chat.bars), keep = new Set();
+    if (on) doc.querySelectorAll(BARS).forEach(root => [root, ...root.querySelectorAll('*')].forEach(el => {
+      if (el.closest('.drawer-content,.popup,#fm-panel,#fm-btn,#fm-wand,svg')) return;
+      if (el.matches('.fa,[class*="fa-"],[class*="material-"]')) return;
+      const text = el.matches('textarea,select,input:not([type]),input[type="text"],input[type="search"]')
+        || [...el.childNodes].some(n => n.nodeType === 3 && n.nodeValue.trim() && !/^[\s\uE000-\uF8FF]+$/.test(n.nodeValue));
+      if (text) keep.add(el);
+    }));
+    doc.querySelectorAll('[data-fm-bar]').forEach(el => { if (!keep.has(el)) el.removeAttribute('data-fm-bar'); });
+    keep.forEach(el => { if (!el.hasAttribute('data-fm-bar')) el.setAttribute('data-fm-bar', '1'); });
+  }
   let dcOn = false;
   function dcFix(roots) {
     if (!(S.enabled && S.fmt && S.fmt.mode === 'drop')) { if (dcOn) { dcClr(); dcOn = false; } return; }
@@ -1641,7 +1666,7 @@
     const roots = full ? null : [...inRoots];
     fullNext = false; inRoots.clear();
     const t0 = P.performance.now();
-    try { inlineFix(roots); } catch (x) {} try { dcFix(roots); } catch (x) {} try { noinFix(roots); } catch (x) {} try { lgFix(); } catch (x) {}
+    try { inlineFix(roots); } catch (x) {} try { dcFix(roots); } catch (x) {} try { noinFix(roots); } catch (x) {} try { barFix(); } catch (x) {} try { lgFix(); } catch (x) {}
     if (full) { try { markAll(true); } catch (x) {} }
     /* 需要读「原本样式」的几项放在一起，只关一次样式表 */
     offHold = true;
@@ -2127,16 +2152,15 @@
       <div class="fm-prw"><span class="fm-pl">粗细减弱</span>${swH('gthin', g.thin)}</div><div class="fm-sub">开启后导入的字体可强制变细</div></div>`;
     const sbp = (p, lb, v) => `<div class="fm-prw fm-p" data-g="${key}" data-p="${p}"><span class="fm-pl">${lb}</span><input type="number" inputmode="decimal" step="any" placeholder="不跟随" value="${v ?? ''}"><button class="fm-ib sm" data-act="rs">${IC.reset}</button></div>`;
     const FD = S.ui.fold, chv = f => f ? IC.chevR : IC.chevD;
-    const sbFont = `<div class="fm-prw fm-sbf" data-act="pick" data-g="${key}" data-sb="1"><span class="fm-pl">状态栏字体</span><span class="fp" style="font-family:${fam1(g.sbFamily)}">${esc(g.sbFamily ? fontName(g.sbFamily) : '默认字体')}</span>${IC.chevR}</div>`;
     const sumS = g.sbSize != null ? g.sbSize + 'px' : g.sbScale != null ? '×' + g.sbScale : g.sbShrink != null ? '÷' + g.sbShrink : '不跟随';
     const sumW = [g.sbWeight != null ? String(g.sbWeight) : '', g.sbBold ? '增强' : '', g.sbThin ? '减弱' : ''].filter(Boolean).join(' · ') || '不跟随';
-    const sbSizeH = `<div class="fm-prw fm-sbf" data-act="fold" data-k="sbSize"><span class="fm-pl">状态栏字号</span><span class="fp">${sumS}</span>${chv(FD.sbSize)}</div>`;
+    const sbSizeH = `<div class="fm-prw fm-sbf" data-act="fold" data-k="sbSize"><span class="fm-pl">字号</span><span class="fp">${sumS}</span>${chv(FD.sbSize)}</div>`;
     const sbSizeB = FD.sbSize ? '' : sbp('sbSize', '字号', g.sbSize)
       + `<div class="fm-prw fm-p" data-g="${key}" data-p="sbScale"><span class="fm-pl">等比例放大</span><input type="number" inputmode="decimal" step="any" placeholder="倍数" value="${g.sbScale ?? ''}"><button class="fm-ib sm" data-act="sbscale" data-v="">${IC.reset}</button></div>`
       + `<div class="fm-seg fm-sbseg" data-sbk="${key}" data-sbt="scale">${[1.1, 1.2, 1.5, 2].map(v => `<span data-act="sbscale" data-v="${v}" class="${g.sbScale === v ? 'on' : ''}">×${v}</span>`).join('')}</div>`
       + `<div class="fm-prw fm-p" data-g="${key}" data-p="sbShrink"><span class="fm-pl">等比例缩小</span><input type="number" inputmode="decimal" step="any" placeholder="倍数" value="${g.sbShrink ?? ''}"><button class="fm-ib sm" data-act="sbshrink" data-v="">${IC.reset}</button></div>`
       + `<div class="fm-seg fm-sbseg" data-sbk="${key}" data-sbt="shrink">${[1.1, 1.2, 1.5, 2].map(v => `<span data-act="sbshrink" data-v="${v}" class="${g.sbShrink === v ? 'on' : ''}">÷${v}</span>`).join('')}</div>`;
-    const sbWeightH = `<div class="fm-prw fm-sbf" data-act="fold" data-k="sbWeight"><span class="fm-pl">状态栏粗细</span><span class="fp">${sumW}</span>${chv(FD.sbWeight)}</div>`;
+    const sbWeightH = `<div class="fm-prw fm-sbf" data-act="fold" data-k="sbWeight"><span class="fm-pl">粗细</span><span class="fp">${sumW}</span>${chv(FD.sbWeight)}</div>`;
     const sbWeightB = FD.sbWeight ? '' : sbp('sbWeight', '粗细', g.sbWeight)
       + `<div class="fm-prw"><span class="fm-pl">粗细增强</span>${swH('sbbold', g.sbBold)}</div><div class="fm-prw"><span class="fm-pl">粗细减弱</span>${swH('sbthin', g.sbThin)}</div>`;
     const FM = S.fmt;
@@ -2149,16 +2173,18 @@
     const sw2 = `<div class="fm-card"><div class="fm-prw"><span class="fm-pl">恢复手机系统字体</span>${swH('gsys', g.sys)}</div><div class="fm-sub">开启后强制使用手机系统字体</div></div>
       ${fmtH}
       <div class="fm-gh"><span>状态栏</span></div>
-      <div class="fm-card"><div class="fm-prw"><span class="fm-pl">状态栏字体同步</span>${swH('gsbar', g.sbar)}</div><div class="fm-sub">开启后状态栏字体样式跟随修改</div>
-      ${sbFont}
-      ${sbSizeH}${sbSizeB}${sbWeightH}${sbWeightB}
-      <div class="fm-prw" data-sbc="${key}"><span class="fm-pl">状态栏字体颜色</span>${colorCtl(g.sbColor, '默认', '')}<button class="fm-ib sm" data-act="sbcrs">${IC.reset}</button></div>
-      <div class="fm-prw"><input type="text" id="fm-sbsel" placeholder="自定义状态栏选择器（选填）" value="${esc(S.sbarSel)}" autocomplete="off" spellcheck="false"></div><div class="fm-sub">自动识别聊天里插入的 HTML 块；识别不准时，可在此填 CSS 选择器（各页共用）</div></div>
+      <div class="fm-card"><div class="fm-prw"><span class="fm-pl">状态栏字体同步</span>${swH('gsbar', g.sbar)}</div><div class="fm-sub">开启后状态栏字体样式跟随修改</div></div>
+      <div class="fm-card"><div class="fm-prw" data-sbc="${key}"><span class="fm-pl">字体颜色</span>${colorCtl(g.sbColor, '默认', '')}<button class="fm-ib sm" data-act="sbcrs">${IC.reset}</button></div></div>
+      ${selRow(`data-g="${key}" data-sb="1"`, g.sbFamily, true)}
+      <div class="fm-card">${sbSizeH}${sbSizeB}</div>
+      <div class="fm-card">${sbWeightH}${sbWeightB}</div>
+      <div class="fm-card"><div class="fm-prw"><input type="text" id="fm-sbsel" placeholder="自定义状态栏选择器（选填）" value="${esc(S.sbarSel)}" autocomplete="off" spellcheck="false"></div><div class="fm-sub">自动识别聊天里插入的 HTML 块；识别不准时，可在此填 CSS 选择器（各页共用）</div></div>
       ${thCardHTML()}`;
     const selH = selRow(`data-g="${key}"`, g.sys ? SYSV : g.family);
-    const rstBar = `<div class="fm-sel fm-bar2 fm-rstc" data-act="greset"${S.scope === 'text' ? ' style="margin-bottom:.4em"' : ''}><span class="fl">${IC.reset}全部恢复默认</span></div>`;
+    const rstBar = `<div class="fm-sel fm-bar2 fm-rstc" data-act="greset"${S.scope === 'text' ? ' style="margin-bottom:.4em"' : ''}><span class="fl">${IC.reset}恢复默认</span></div>`;
+    const barsH = key !== 'chat' ? '' : `<div class="fm-card"><div class="fm-prw"><span class="fm-pl">包含顶栏底栏</span>${swH('gbars', g.bars)}</div><div class="fm-sub">开启后顶栏底栏的文字跟随聊天页字体，图标不变</div></div>`;
     return ovBanner() + seg([['global', '全局'], ['chat', '聊天页'], ['text', '正文'], ['uc', '角色']], 'scope', S.scope) + sub + rstBar
-      + eye + (g.sys ? `<div class="fm-dim">${selH}</div>` : selH) + params + bw + sw2 + langSec(key);
+      + eye + barsH + (g.sys ? `<div class="fm-dim">${selH}</div>` : selH) + params + bw + sw2 + langSec(key);
   }
   function thCardHTML() {
     const T0 = S.th;
@@ -3056,6 +3082,7 @@
       apply(); save(); render();
     }
     else if (a === 'greset') { S.g[S.scope === 'uc' ? ucSub : S.scope] = newGroup(); apply(); save(); render(); toast('已恢复默认'); }
+    else if (a === 'gbars') { S.g.chat.bars = !S.g.chat.bars; apply(); save(); render(); }
     else if (a === 'gsys' || a === 'gsbar' || a === 'gnum') {
       const g = S.g[S.scope === 'uc' ? ucSub : S.scope];
       if (a === 'gsys') g.sys = !g.sys; else if (a === 'gnum') g.numSys = !g.numSys; else g.sbar = !g.sbar;
@@ -3730,7 +3757,7 @@
     try { doc.querySelectorAll('[data-fm-sc]').forEach(scRestore); } catch (x) {}
     try { clearTimeout(tpT); tpClear(); } catch (x) {}
     try { dcClr(); } catch (x) {}
-    try { extUnpin(); doc.querySelectorAll('[data-fm-ext]').forEach(e => e.removeAttribute('data-fm-ext')); doc.querySelectorAll('[data-fm-sbm]').forEach(e => e.removeAttribute('data-fm-sbm')); doc.querySelectorAll('[data-fm-th]').forEach(e => e.removeAttribute('data-fm-th')); doc.querySelectorAll('[data-fm-thb]').forEach(e => e.removeAttribute('data-fm-thb')); thClr(doc); doc.querySelectorAll('#chat iframe').forEach(f => { try { const d = f.contentDocument, st = d.getElementById('fm-ifr-style'); if (st) st.remove(); thClr(d); d.querySelectorAll('[data-fm-ith]').forEach(e => e.removeAttribute('data-fm-ith')); } catch (x) {} }); } catch (x) {}
+    try { extUnpin(); doc.querySelectorAll('[data-fm-ext]').forEach(e => e.removeAttribute('data-fm-ext')); doc.querySelectorAll('[data-fm-bar]').forEach(e => e.removeAttribute('data-fm-bar')); doc.querySelectorAll('[data-fm-sbm]').forEach(e => e.removeAttribute('data-fm-sbm')); doc.querySelectorAll('[data-fm-th]').forEach(e => e.removeAttribute('data-fm-th')); doc.querySelectorAll('[data-fm-thb]').forEach(e => e.removeAttribute('data-fm-thb')); thClr(doc); doc.querySelectorAll('#chat iframe').forEach(f => { try { const d = f.contentDocument, st = d.getElementById('fm-ifr-style'); if (st) st.remove(); thClr(d); d.querySelectorAll('[data-fm-ith]').forEach(e => e.removeAttribute('data-fm-ith')); } catch (x) {} }); } catch (x) {}
     faces.forEach(f => { try { doc.fonts.delete(f); } catch (x) {} });
     doc.documentElement.removeAttribute('data-fm');
     delete P.__fm_cleanup;
