@@ -1049,6 +1049,8 @@
           if (ff) cap.push(`font-family:${ff}`);
           const capSel = `${R} #chat .mes${r === 'user' ? '[is_user="true"]' : ':not([is_user="true"])'} .mes_text ${'[data-fm-dc]'.repeat(4)}${X}${nsb}`;
           css += `${capSel}{${wrap(cap)}}\n`;
+          const sp1 = `${R} #chat .mes .mes_text p${'[data-fm-dcp]'.repeat(4)}`;
+          css += `${sp1}{margin-bottom:0!important}\n${sp1}+p{margin-top:0!important}\n`;
           /* 正文设置了字体 / 字号后，会连 ::first-letter / ::first-line 一起改；首字自己就是个浮动块，
              这两个伪元素会把首字的字体、字号盖回正文的。这里让它们直接继承首字本身的设置，首字的设置优先于其他一切 */
           const capP = ['font-size:inherit', 'font-family:inherit'];
@@ -1571,7 +1573,7 @@
   let dcGen = 0, lastFull = 0, lastLook = '';
   /* 美化指纹：主题名 + 页面里样式表的总长度（不含本脚本的），变了就立刻整页重扫 */
   const lookSig = () => { let n = 0; doc.querySelectorAll('style:not([id^="fm-"])').forEach(e => { n += e.textContent.length; }); return curTheme() + '|' + n + '|' + doc.body.className; };
-  const dcUnwrap = sp => { const par = sp.parentNode; if (!par) return; while (sp.firstChild) par.insertBefore(sp.firstChild, sp); sp.remove(); par.normalize(); };
+  const dcUnwrap = sp => { const par = sp.parentNode; if (!par) return; const q = sp.closest('p'); if (q) q.removeAttribute('data-fm-dcp'); while (sp.firstChild) par.insertBefore(sp.firstChild, sp); sp.remove(); par.normalize(); };
   /* 量这一段的字号 / 行高，算出大字的字号、上边距、下边距：
      大字顶端对齐第一行文字，占满「下沉行数」行；只填行数 = 自动按行数定字号；只填大小 = 行数自动；都填 = 字号按大小、至少占满行数 */
   const dcMeasure = sp => {
@@ -1589,6 +1591,17 @@
       sp.style.setProperty('--fm-dcb', bot + 'px');
       if (hasN) sp.style.removeProperty('--fm-dcs'); else sp.style.setProperty('--fm-dcs', big + 'px');
       sp.__dcg = dcGen;
+      dcFit(sp);
+    } catch (e) {}
+  };
+  /* 第一段比大字矮（下一段会绕到大字旁边）时，去掉两段之间的段距，让两行紧挨着 */
+  const dcFit = sp => {
+    try {
+      const p = sp.closest('p'); if (!p) return;
+      const h = p.getBoundingClientRect().height; if (!h) return;
+      const cap = ['--fm-dch', '--fm-dct', '--fm-dcb'].reduce((t, k) => t + (parseFloat(sp.style.getPropertyValue(k)) || 0), 0);
+      const short = h < cap - 2;
+      if (short !== p.hasAttribute('data-fm-dcp')) p.toggleAttribute('data-fm-dcp', short);
     } catch (e) {}
   };
   /* 正文段落：必须是消息正文的顶层 <p>，并且不在状态栏 / 其他插件 / 小剧场 / 折叠块里。
@@ -1607,7 +1620,7 @@
       const me = mt.closest('.mes');
       if (!S.fmt.on[me && me.getAttribute('is_user') === 'true' ? 'user' : 'char']) { if (ex) dcUnwrap(ex); return; }
       if (ex) {
-        if (dcBody(mt, ex.closest('p'))) { if (ex.__dcg !== dcGen) dcMeasure(ex); return; }
+        if (dcBody(mt, ex.closest('p'))) { if (ex.__dcg !== dcGen) dcMeasure(ex); else dcFit(ex); return; }
         dcUnwrap(ex);   /* 之前误加在状态栏等非正文里的，撤掉重找 */
       }
       let p = null, n = null;
@@ -1627,7 +1640,7 @@
       dcMeasure(sp);
     } catch (e) {}
   };
-  const dcClr = () => doc.querySelectorAll('[data-fm-dc]').forEach(sp => { const par = sp.parentNode; if (!par) return; while (sp.firstChild) par.insertBefore(sp.firstChild, sp); sp.remove(); par.normalize(); });
+  const dcClr = () => doc.querySelectorAll('[data-fm-dc]').forEach(dcUnwrap);
   /* 首行缩进：标记“本身是气泡”或“以气泡 / 图片开头”的段落 */
   const isBox = el => {
     if (/^(IMG|VIDEO|AUDIO|IFRAME|SVG|TABLE|DIV|BUTTON)$/i.test(el.tagName)) return true;
@@ -2218,7 +2231,7 @@
       const tag = who || '1', own = who ? FM[who] : FM, eff = who ? fmFor(who) : FM;
       const ph = who ? { lines: FM.lines ?? 2, size: FM.size ?? '自动', weight: FM.weight ?? '默认' } : { lines: 2, size: '自动', weight: '默认' };
       fmtH += `<div class="fm-card"><div class="fm-prw"><span class="fm-pl">User 启用</span>${swH('fmonu', FM.on.user)}</div><div class="fm-prw"><span class="fm-pl">Char 启用</span>${swH('fmonc', FM.on.char)}</div></div>`
-        + seg([['all', '通用'], ['user', 'User 单独'], ['char', 'Char 单独']], 'fmwho', fmWho)
+        + seg([['all', '通用'], ['user', 'User'], ['char', 'Char']], 'fmwho', fmWho)
         + prow(`data-fmt="${tag}"`, own, [['lines', '下沉行数', '行'], ['size', '首字大小', ''], ['weight', '首字粗细', '']], ph)
         + `<div class="fm-card"><div class="fm-prw"><span class="fm-pl">首字斜体</span>${swH('fmit', eff.italic)}</div><div class="fm-prw" data-fmc="${tag}"><span class="fm-pl">首字颜色</span>${colorCtl(own.color || '', who ? '同通用' : '默认', who ? FM.color : '')}<button class="fm-ib sm" data-act="fmcrs">${IC.reset}</button></div></div>`
         + selRow(`data-fmt="${tag}"`, eff.family, true, '首字字体')
