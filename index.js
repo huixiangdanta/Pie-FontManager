@@ -68,11 +68,11 @@
   const CKEYS = CITEMS.map(c => c[0]);
   const STYLE_ITEMS = CITEMS.filter(c => c[0] !== 'text');
   const STYLE_KEYS = STYLE_ITEMS.map(c => c[0]);
-  const newGroup = () => ({ family: '', size: null, lineHeight: null, para: null, ls: null, pad: null, weight: null, bold: false, thin: false, sys: false, sbar: false, numSys: true, sbSize: null, sbWeight: null, sbFamily: '', sbColor: '', sbScale: null, sbShrink: null, sbBold: false, sbThin: false, bars: false, lang: {} });
+  const newGroup = () => ({ family: '', size: null, lineHeight: null, para: null, ls: null, pad: null, weight: null, bold: false, thin: false, sys: false, sbar: false, numSys: true, sbSize: null, sbWeight: null, sbFamily: '', sbSys: false, sbColor: '', sbScale: null, sbShrink: null, sbBold: false, sbThin: false, bars: false, lang: {} });
   const newFx = () => ({ line: '', lineColor: '', lpos: '', lth: null, loff: null, lbh: null, lpx: null, dsz: '', dpx: null, dgap: null, lround: '', lrad: null, mark: '', markColor: '', grad: '', markColor2: '', round: '', rad: null, mh: null, mpx: null, mwrap: false, open: false });
   const newCx = () => ({ family: '', size: null, weight: null, bold: false, thin: false });
-  const newFmt = () => ({ mode: '', indent: null, size: null, lines: null, weight: null, italic: false, color: '', family: '' });
-  const newTh = () => ({ family: '', color: '', bg: '', auto: false, size: null, weight: null, sel: '' });
+  const newFmt = () => ({ on: { user: true, char: true }, user: {}, char: {}, mode: '', indent: null, size: null, lines: null, weight: null, italic: false, color: '', family: '' });
+  const newTh = () => ({ family: '', color: '', bg: '', auto: false, size: null, weight: null, sel: '', sys: false });
   const UD = { fs: 13, pw: 330, ph: 520, ballTr: 0, ballSize: 44, ballIconSize: 50, panelTr: 0 };
   const DEFUI = () => ({ bg: 'gray', custom: '#f4f4f5', panel: null, btn: null, pw: null, ph: null, fs: null, fc: '', pf: '', ball: false, ballV: 2, v3: 1, ballHidden: false, ballColor: '', ballFollow: false, ballTr: null, ballSize: null, ballShape: 'circle', ballBorder: true, ballBorderColor: '', ballDot: '', ballDotOff: '', ballDotOn: false, ballDotBorder: true, ballDotBorderColor: '', ballIcon: 'star', ballIconSolid: false, panelTr: null, ballIconSize: null, ballIconColor: '', v5: 1, v6: 1, v7: 1, v8: 1, fold: { builtin: true, mine: false, libMine: false, libBuiltin: true, lang: false, pv: false, pvSaved: false, theme: false, recipe: false, fontList: false, ballShape: true, ballColorSec: true, ballSizeSec: true, ballTrSec: true, ballBorderSec: true, ballDotSec: true, ballIconSec: true, sbSize: true, sbWeight: true } });
   const DEF = () => ({
@@ -248,7 +248,15 @@
         s.th = newTh();
         s.fmt = newFmt();
         if (o.fmt && typeof o.fmt === 'object') { const t = o.fmt; s.fmt.mode = ['indent', 'drop'].includes(t.mode) ? t.mode : ''; s.fmt.family = fixVal(t.family); s.fmt.italic = !!t.italic; s.fmt.color = typeof t.color === 'string' ? t.color : ''; for (const k of ['indent', 'size', 'lines', 'weight']) s.fmt[k] = (t[k] !== null && t[k] !== '' && Number.isFinite(+t[k])) ? +t[k] : null; }
-        if (o.th && typeof o.th === 'object') { const t = o.th; s.th.family = fixVal(t.family); s.th.auto = !!t.auto; for (const k of ['color', 'bg', 'sel']) s.th[k] = typeof t[k] === 'string' ? t[k] : ''; for (const k of ['size', 'weight']) s.th[k] = (t[k] !== null && t[k] !== '' && Number.isFinite(+t[k])) ? +t[k] : null; }
+        for (const r of ['user', 'char']) {
+          const f = (o.fmt && o.fmt[r]) || {}, d = s.fmt[r] = {};
+          s.fmt.on[r] = !(o.fmt && o.fmt.on && o.fmt.on[r] === false);
+          for (const k of ['size', 'lines', 'weight']) if (f[k] != null && f[k] !== '' && Number.isFinite(+f[k])) d[k] = +f[k];
+          if (typeof f.italic === 'boolean') d.italic = f.italic;
+          if (typeof f.color === 'string') d.color = f.color;
+          if (f.family) d.family = fixVal(f.family);
+        }
+        if (o.th && typeof o.th === 'object') { const t = o.th; s.th.family = fixVal(t.family); s.th.auto = !!t.auto; s.th.sys = !!t.sys; for (const k of ['color', 'bg', 'sel']) s.th[k] = typeof t[k] === 'string' ? t[k] : ''; for (const k of ['size', 'weight']) s.th[k] = (t[k] !== null && t[k] !== '' && Number.isFinite(+t[k])) ? +t[k] : null; }
         s.bdel = Array.isArray(o.bdel) ? o.bdel.filter(k => PRE_MAP[k]) : []; s.lang = (o.lang && typeof o.lang === 'object') ? o.lang : {};
         s.bfams = {}; if (o.bfams && typeof o.bfams === 'object') for (const k of Object.keys(o.bfams)) if (PRE_MAP[k] && Array.isArray(o.bfams[k])) s.bfams[k] = o.bfams[k].filter(x => typeof x === 'string' && x).slice(0, 8);
         s.resetProps = typeof o.resetProps === 'string' ? o.resetProps : '';
@@ -259,7 +267,7 @@
     if (s.pv.src !== 'auto' && !TCODE[s.pv.src]) s.pv.src = 'auto';
     if (!TCODE[s.pv.tgt]) s.pv.tgt = 'en';
     if (typeof s.pv.custom !== 'string') s.pv.custom = '';
-    for (const k of GROUPS) { s.g[k].family = fixVal(s.g[k].family); s.g[k].bold = !!s.g[k].bold; s.g[k].thin = !!s.g[k].thin && !s.g[k].bold; s.g[k].sys = !!s.g[k].sys; s.g[k].sbar = !!s.g[k].sbar; s.g[k].bars = !!s.g[k].bars; s.g[k].numSys = s.g[k].numSys !== false; for (const p of ['sbSize', 'sbWeight']) { const v = s.g[k][p]; s.g[k][p] = (typeof v === 'number' && isFinite(v)) ? v : null; } s.g[k].sbFamily = fixVal(s.g[k].sbFamily); s.g[k].sbColor = typeof s.g[k].sbColor === 'string' ? s.g[k].sbColor.trim() : ''; { const v = s.g[k].sbScale; s.g[k].sbScale = (typeof v === 'number' && isFinite(v) && v > 0 && v <= 10) ? v : null; } { const v = s.g[k].sbShrink; s.g[k].sbShrink = (typeof v === 'number' && isFinite(v) && v > 0 && v <= 10) ? v : null; } s.g[k].sbBold = !!s.g[k].sbBold; s.g[k].sbThin = !!s.g[k].sbThin && !s.g[k].sbBold; }
+    for (const k of GROUPS) { s.g[k].family = fixVal(s.g[k].family); s.g[k].bold = !!s.g[k].bold; s.g[k].thin = !!s.g[k].thin && !s.g[k].bold; s.g[k].sys = !!s.g[k].sys; s.g[k].sbar = !!s.g[k].sbar; s.g[k].bars = !!s.g[k].bars; s.g[k].sbSys = !!s.g[k].sbSys; s.g[k].numSys = s.g[k].numSys !== false; for (const p of ['sbSize', 'sbWeight']) { const v = s.g[k][p]; s.g[k][p] = (typeof v === 'number' && isFinite(v)) ? v : null; } s.g[k].sbFamily = fixVal(s.g[k].sbFamily); s.g[k].sbColor = typeof s.g[k].sbColor === 'string' ? s.g[k].sbColor.trim() : ''; { const v = s.g[k].sbScale; s.g[k].sbScale = (typeof v === 'number' && isFinite(v) && v > 0 && v <= 10) ? v : null; } { const v = s.g[k].sbShrink; s.g[k].sbShrink = (typeof v === 'number' && isFinite(v) && v > 0 && v <= 10) ? v : null; } s.g[k].sbBold = !!s.g[k].sbBold; s.g[k].sbThin = !!s.g[k].sbThin && !s.g[k].sbBold; }
     s.g.global.pad = null;
     for (const k of STYLE_KEYS) {
       const f = s.fx[k], pick = (v, arr) => arr.includes(v) ? v : '', num = v => (typeof v === 'number' && isFinite(v)) ? v : null;
@@ -500,7 +508,7 @@
     try { const E = EF || S; GROUPS.forEach(k => add(E.g[k].sbFamily)); GROUPS.forEach(k => add(E.g[k].family)); CKEYS.forEach(k => add(E.cx[k].family)); } catch (x) {}
     try { GROUPS.forEach(k => add(S.g[k].sbFamily)); GROUPS.forEach(k => add(S.g[k].family)); CKEYS.forEach(k => add(S.cx[k].family)); } catch (x) {}
     try { add(S.ui.pf); } catch (x) {}
-    try { add(S.th.family); add(S.fmt.family); } catch (x) {}
+    try { add(S.th.family); add(S.fmt.family); add(S.fmt.user.family); add(S.fmt.char.family); } catch (x) {}
     return u;
   }
   function ensureUsed() { const u = usedIds(); S.fonts.forEach(e => { if (lazyKind(e) && u.has(e.id)) ensureMounted(e); }); BI.forEach(e => { if (u.has(e.id)) ensureMounted(e); }); }
@@ -713,7 +721,7 @@
   const NUMFACE = '@font-face{font-family:"FM-num";src:local("Helvetica Neue"),local("HelveticaNeue"),local("Roboto"),local("Arial"),local("Noto Sans"),local("Segoe UI");unicode-range:U+0030-0039}';
   const famN = g => { const l = gStack(g.lang), f = resolveFamily(g.family); return f && l ? l + ',' + f : f; };
   /* 状态栏自选字体 / 颜色：填了才单独生效，不填就保持原样 */
-  const sbFamOf = k => { const f = resolveFamily(((EF || S).g[k] || {}).sbFamily), l = gStack((VALS[k] || {}).lang); return f && l ? l + ',' + f : f; };
+  const sbFamOf = k => { const x = (EF || S).g[k] || {}, f = resolveFamily(x.sbSys ? SYSV : x.sbFamily), l = gStack((VALS[k] || {}).lang); return f && l ? l + ',' + f : f; };
   const colOK = c => { try { return !!c && P.CSS.supports('color', c); } catch (e) { return false; } };
   const FXC = { line: 'lineColor', mark: 'markColor', mark2: 'markColor2' };
   const fxTextCol = () => { try { const e = doc.querySelector('#chat .mes_text') || doc.body; const c = P.getComputedStyle(e).color; return /^rgba?\(/.test(c) ? c.replace(/\s+/g, '') : '#808080'; } catch (x) { return '#808080'; } };
@@ -982,7 +990,7 @@
     css += sbs('global', `${R} body`) + sbs('chat', `${R} #chat`) + sbs('text', `${R} #chat .mes_text`) + sbs('user', `${R} #chat .mes[is_user="true"]`) + sbs('char', `${R} #chat .mes:not([is_user="true"])`);
     /* 小剧场：单独的背景 / 字体 / 颜色 / 字号 / 粗细，压过正文和状态栏的设置（属性选择器多写几次是为了提高优先级） */
     if (thOn()) {
-      const th = S.th, TM = '[data-fm-th][data-fm-th][data-fm-th][data-fm-th]', d = [], f = resolveFamily(th.family);
+      const th = S.th, TM = '[data-fm-th][data-fm-th][data-fm-th][data-fm-th]', d = [], f = resolveFamily(th.sys ? SYSV : th.family);
       if (f) d.push(`font-family:${f}`, '-webkit-text-stroke:0', 'text-shadow:none', 'font-variation-settings:normal');
       if (!th.auto && colOK(th.color)) d.push(`color:${th.color}`, '-webkit-text-fill-color:currentcolor');
       if (th.size != null) d.push(`font-size:${th.size}px`);
@@ -1031,19 +1039,21 @@
         css += `${T}>p${X}${nsb} :where(*){text-indent:0!important}\n`;
         css += `${T}>p[data-fm-noin][data-fm-noin]${X}${nsb}{text-indent:0!important}\n`;
       }
-      else if (fm.mode === 'drop') {
-        const cap = ['float:left', `font-size:var(--fm-dcs,${fm.size ?? 3}em)`, 'line-height:var(--fm-dch,1)', 'margin:var(--fm-dct,0) .1em var(--fm-dcb,0) 0', 'padding:0', 'text-indent:0', 'letter-spacing:0', 'vertical-align:top'], ff = resolveFamily(fm.family);
-        if (fm.weight != null) cap.push(...weightDecls(fm.weight));
-        if (fm.italic) cap.push('font-style:italic');
-        if (colOK(fm.color)) cap.push(`color:${fm.color}`, '-webkit-text-fill-color:currentcolor');
-        if (ff) cap.push(`font-family:${ff}`);
-        const capSel = `${T} ${'[data-fm-dc]'.repeat(4)}${X}${nsb}`;
-        css += `${capSel}{${wrap(cap)}}\n`;
-        /* 正文设置了字体 / 字号后，会连 ::first-letter / ::first-line 一起改；首字自己就是个浮动块，
-           这两个伪元素会把首字的字体、字号盖回正文的。这里让它们直接继承首字本身的设置，首字的设置优先于其他一切 */
-        const capP = ['font-size:inherit', 'font-family:inherit'];
-        if (fm.weight != null) capP.push('font-weight:inherit', 'font-synthesis:weight style');
-        css += `${capSel}::first-letter,${capSel}::first-line,${capSel}::before,${capSel}::after{${wrap(capP)}}\n`;
+      else if (fm.mode === 'drop') for (const r of ['user', 'char']) {
+        if (!fm.on[r]) continue;
+        const c = fmFor(r);
+          const cap = ['float:left', `font-size:var(--fm-dcs,${c.size ?? 3}em)`, 'line-height:var(--fm-dch,1)', 'margin:var(--fm-dct,0) .1em var(--fm-dcb,0) 0', 'padding:0', 'text-indent:0', 'letter-spacing:0', 'vertical-align:top'], ff = resolveFamily(c.family);
+          if (c.weight != null) cap.push(...weightDecls(c.weight));
+          if (c.italic) cap.push('font-style:italic');
+          if (colOK(c.color)) cap.push(`color:${c.color}`, '-webkit-text-fill-color:currentcolor');
+          if (ff) cap.push(`font-family:${ff}`);
+          const capSel = `${R} #chat .mes${r === 'user' ? '[is_user="true"]' : ':not([is_user="true"])'} .mes_text ${'[data-fm-dc]'.repeat(4)}${X}${nsb}`;
+          css += `${capSel}{${wrap(cap)}}\n`;
+          /* 正文设置了字体 / 字号后，会连 ::first-letter / ::first-line 一起改；首字自己就是个浮动块，
+             这两个伪元素会把首字的字体、字号盖回正文的。这里让它们直接继承首字本身的设置，首字的设置优先于其他一切 */
+          const capP = ['font-size:inherit', 'font-family:inherit'];
+          if (c.weight != null) capP.push('font-weight:inherit', 'font-synthesis:weight style');
+          css += `${capSel}::first-letter,${capSel}::first-line,${capSel}::before,${capSel}::after{${wrap(capP)}}\n`;
       } }
     const rp = (S.resetProps || '').split(/[,\s]+/).filter(x => /^-?[a-z][a-z-]*$/.test(x));
     if (rp.length) css += `${T}${xbT},${T} :where(*)${xbT}{${rp.map(p => p + ':unset!important').join(';')}}\n`;
@@ -1071,7 +1081,9 @@
   /* 小剧场：预设自带、通常在角色回复末尾的模块。自动识别 class / id / 标签名里带 theater、theatre、剧场 的块，
      以及标题（summary）里带「剧场」的折叠块；识别不准时可在颜色页填自定义选择器 */
   const TH_BASE = '小剧场,theater,theatre,[class*="theater" i],[class*="theatre" i],[class*="剧场"],[id*="theater" i],[id*="theatre" i],[id*="剧场"]';
-  const thOn = () => { const t = S.th; return !!(t && (t.family || t.color || t.bg || t.auto || t.size != null || t.weight != null)); };
+  /* 某一方实际使用的首字设置：单独填过的项覆盖通用项 */
+  const fmFor = r => { const b = S.fmt || {}, o = Object.assign({}, b); for (const [k, v] of Object.entries(b[r] || {})) if (v != null && v !== '') o[k] = v; return o; };
+  const thOn = () => { const t = S.th; return !!(t && (t.family || t.color || t.bg || t.auto || t.sys || t.size != null || t.weight != null)); };
   let THCS = '';
   const thSelOK = () => { const x = ((S.th && S.th.sel) || '').trim(); if (!x) return ''; try { doc.querySelector(x); return x; } catch (e) { return ''; } };
   const TH_Q = TH_BASE + ',details';
@@ -1310,7 +1322,7 @@
     return ['global'];
   };
   const isSb = el => { try { return !!(el.closest && el.closest('[data-fm-sbm]')); } catch (x) { return false; } };
-  const thVals = () => { const th = S.th, o = {}, f = resolveFamily(th.family); if (f) o['font-family'] = f; if (th.size != null) o['font-size'] = th.size + 'px'; if (th.weight != null) o['font-weight'] = String(th.weight); return o; };
+  const thVals = () => { const th = S.th, o = {}, f = resolveFamily(th.sys ? SYSV : th.family); if (f) o['font-family'] = f; if (th.size != null) o['font-size'] = th.size + 'px'; if (th.weight != null) o['font-weight'] = String(th.weight); return o; };
   const valsFor = el => {
     let v = valsFor0(el);
     try { if (S.enabled && thOn() && el.closest && el.closest('[data-fm-th]')) { const o = thVals(); if (Object.keys(o).length) v = Object.assign({}, v || {}, o); } } catch (x) {}
@@ -1321,7 +1333,7 @@
     let key = ch[0], sbv = null;
     if (isSb(el)) {
       key = ch.find(k => g0[k].sbar);
-      const ks = ch.find(k => g0[k].sbSize != null), kw = ch.find(k => g0[k].sbWeight != null), kf = ch.find(k => g0[k].sbFamily), kc = ch.find(k => colOK(g0[k].sbColor));
+      const ks = ch.find(k => g0[k].sbSize != null), kw = ch.find(k => g0[k].sbWeight != null), kf = ch.find(k => g0[k].sbFamily || g0[k].sbSys), kc = ch.find(k => colOK(g0[k].sbColor));
       if (!key && !ks && !kw && !kf && !kc) return null;
       sbv = {}; if (ks) sbv['font-size'] = g0[ks].sbSize + 'px'; if (kw) sbv['font-weight'] = String(g0[kw].sbWeight);
       if (kf) { const sf = sbFamOf(kf); if (sf) sbv['font-family'] = sf; } if (kc) sbv['color'] = g0[kc].sbColor;
@@ -1556,14 +1568,16 @@
     const w = doc.createTreeWalker(p, 4, { acceptNode: x => (x.nodeValue.trim() && !(x.parentElement && x.parentElement.closest(dcHid))) ? 1 : 3 });
     return w.nextNode();
   };
-  let dcGen = 0;
+  let dcGen = 0, lastFull = 0, lastLook = '';
+  /* 美化指纹：主题名 + 页面里样式表的总长度（不含本脚本的），变了就立刻整页重扫 */
+  const lookSig = () => { let n = 0; doc.querySelectorAll('style:not([id^="fm-"])').forEach(e => { n += e.textContent.length; }); return curTheme() + '|' + n + '|' + doc.body.className; };
   const dcUnwrap = sp => { const par = sp.parentNode; if (!par) return; while (sp.firstChild) par.insertBefore(sp.firstChild, sp); sp.remove(); par.normalize(); };
   /* 量这一段的字号 / 行高，算出大字的字号、上边距、下边距：
      大字顶端对齐第一行文字，占满「下沉行数」行；只填行数 = 自动按行数定字号；只填大小 = 行数自动；都填 = 字号按大小、至少占满行数 */
   const dcMeasure = sp => {
     try {
       const p = sp.closest('p'); if (!p) return;
-      const fm = S.fmt || {}, cs = P.getComputedStyle(p);
+      const m = p.closest('.mes'), fm = fmFor(m && m.getAttribute('is_user') === 'true' ? 'user' : 'char'), cs = P.getComputedStyle(p);
       const f = parseFloat(cs.fontSize) || 16; let h = parseFloat(cs.lineHeight); if (!(h > 0)) h = f * 1.5;
       const top = Math.max(0, (h - f) / 2), hasN = fm.size != null && fm.size > 0, hasL = fm.lines != null && fm.lines >= 1;
       let lines = hasL ? Math.min(12, Math.max(1, Math.round(fm.lines))) : 2, big;
@@ -1590,6 +1604,8 @@
   const dcWrap = mt => {
     try {
       const ex = mt.querySelector('[data-fm-dc]');
+      const me = mt.closest('.mes');
+      if (!S.fmt.on[me && me.getAttribute('is_user') === 'true' ? 'user' : 'char']) { if (ex) dcUnwrap(ex); return; }
       if (ex) {
         if (dcBody(mt, ex.closest('p'))) { if (ex.__dcg !== dcGen) dcMeasure(ex); return; }
         dcUnwrap(ex);   /* 之前误加在状态栏等非正文里的，撤掉重找 */
@@ -1622,6 +1638,9 @@
     for (const p of mt.children) {
       if (p.tagName !== 'P') continue;
       try {
+        const sig = ifrGen + '|' + p.childNodes.length + '|' + p.textContent.length;
+        if (p.__fmNi === sig) continue;
+        p.__fmNi = sig;
         const c = P.getComputedStyle(p);
         let box = c.display !== 'block' || c.backgroundImage !== 'none' || !/^(transparent|rgba\(.*,\s*0\))$/.test(c.backgroundColor);
         /* 沿着开头一层层往里找，直到碰到文字 */
@@ -1648,20 +1667,29 @@
     const c = P.getComputedStyle(el, ps), v = c.content || '';
     return /^["']/.test(v) && /[\p{L}\p{N}]/u.test(v) && !/awesome|icon|material|symbol/i.test(c.fontFamily);
   };
-  function barFix() {
+  function barFix(roots) {
     const on = !!(S.enabled && (EF || S).g.chat.bars);
+    /* 增量刷新时，只有顶栏底栏里（设置抽屉除外）有新内容才重扫 */
+    if (on && roots && !roots.some(r => r.closest && r.closest(BARS) && !r.closest('.drawer-content'))) return;
     const keep = { 'data-fm-bar': new Set(), 'data-fm-barb': new Set(), 'data-fm-bara': new Set() };
-    if (on) doc.querySelectorAll(BARS).forEach(root => [root, ...root.querySelectorAll('*')].forEach(el => {
+    const skip = '.drawer-content,.popup,#fm-panel,#fm-btn,#fm-wand,svg', key = on ? ifrGen + '|' + lookSig() : '';
+    const visit = el => {
       try {
-        if (el.closest('.drawer-content,.popup,#fm-panel,#fm-btn,#fm-wand,svg')) return;
-        if (pseudoText(el, '::before')) keep['data-fm-barb'].add(el);
-        if (pseudoText(el, '::after')) keep['data-fm-bara'].add(el);
+        const k = key + '|' + el.id + '|' + el.getAttribute('class');
+        if (el.__fmPk !== k) { el.__fmPk = k; el.__fmPb = pseudoText(el, '::before'); el.__fmPa = pseudoText(el, '::after'); }
+        if (el.__fmPb) keep['data-fm-barb'].add(el);
+        if (el.__fmPa) keep['data-fm-bara'].add(el);
         if (el.matches('.fa,[class*="fa-"],[class*="material-"]')) return;
         const text = el.matches('textarea,select,input:not([type]),input[type="text"],input[type="search"]')
           || [...el.childNodes].some(n => n.nodeType === 3 && n.nodeValue.trim() && !/^[\s\uE000-\uF8FF]+$/.test(n.nodeValue));
         if (text) keep['data-fm-bar'].add(el);
       } catch (e) {}
-    }));
+    };
+    if (on) doc.querySelectorAll(BARS).forEach(root => {
+      /* 设置抽屉里元素很多又用不到：整棵跳过 */
+      const w = doc.createTreeWalker(root, 1, { acceptNode: e => e.matches(skip) ? 2 : 1 });
+      for (let el = root; el; el = w.nextNode()) visit(el);
+    });
     for (const k in keep) {
       doc.querySelectorAll(`[${k}]`).forEach(el => { if (!keep[k].has(el)) el.removeAttribute(k); });
       keep[k].forEach(el => { if (!el.hasAttribute(k)) el.setAttribute(k, '1'); });
@@ -1682,8 +1710,9 @@
     const full = fullNext || inRoots.size > 150;
     const roots = full ? null : [...inRoots];
     fullNext = false; inRoots.clear();
+    if (full) lastFull = Date.now();
     const t0 = P.performance.now();
-    try { inlineFix(roots); } catch (x) {} try { dcFix(roots); } catch (x) {} try { noinFix(roots); } catch (x) {} try { barFix(); } catch (x) {} try { lgFix(); } catch (x) {}
+    try { inlineFix(roots); } catch (x) {} try { dcFix(roots); } catch (x) {} try { noinFix(roots); } catch (x) {} try { barFix(roots); } catch (x) {} try { lgFix(); } catch (x) {}
     if (full) { try { markAll(true); } catch (x) {} }
     /* 需要读「原本样式」的几项放在一起，只关一次样式表 */
     offHold = true;
@@ -1723,7 +1752,8 @@
       /* 自愈：扩展页入口 / 魔棒入口如果被别的插件或主题清掉了，自动补回来 */
       try { if (typeof addExtEntry === 'function' && !doc.getElementById('fm-ext-settings')) addExtEntry(); } catch (x) {}
       try { if (typeof addWand === 'function' && !doc.getElementById('fm-wand')) addWand(); } catch (x) {}
-      if (Date.now() - lastRun < 4000) return; inSoon();
+      if (Date.now() - lastRun < 4000) return; const sig = lookSig(), changed = sig !== lastLook; lastLook = sig;
+      inSoon(!changed && Date.now() - lastFull < 30000 ? [] : undefined);
     } catch (x) {}
   }, 5000);
 
@@ -2141,7 +2171,7 @@
   let justDragged = false;
   const seg = (items, act, cur) => `<div class="fm-seg">${items.map(([k, n]) => `<span data-act="${act}" data-v="${k}" class="${cur === k ? 'on' : ''}">${n}</span>`).join('')}</div>`;
   const fam1 = v => esc(resolveFamily(v) || 'inherit');
-  const objOf = row => row.dataset.fmt ? S.fmt : row.dataset.th ? S.th : row.dataset.g ? S.g[row.dataset.g] : S.cx[row.dataset.cx];
+  const objOf = row => row.dataset.fmt ? (row.dataset.fmt === '1' ? S.fmt : S.fmt[row.dataset.fmt]) : row.dataset.th ? S.th : row.dataset.g ? S.g[row.dataset.g] : S.cx[row.dataset.cx];
 
   /* 颜色控件：圆形色点（点击取色）+ 无边框色号文字，整体是一个胶囊 */
   const colorCtl = (v, ph, dflt) => { const sh = v || dflt || ''; return `<span class="fm-cc"><label class="fm-dot ${sh ? '' : 'unset'}" ${sh ? `style="background:${esc(sh)}"` : ''}><input type="color" value="${isHex6(sh) ? sh : '#888888'}"></label><input type="text" class="hx" placeholder="${esc(ph || '')}" value="${esc(v)}" autocapitalize="off" autocomplete="off" spellcheck="false"></span>`; };
@@ -2156,6 +2186,7 @@
   const searchBox = (id, val, ph, tk) => `<div class="fm-search">${IC.search}<input type="text" id="${id}" placeholder="${ph}" value="${esc(val)}" autocomplete="off"><button class="fm-x" data-act="sclear" data-t="${tk}">${IC.close}</button></div>`;
   const swH = (act, on) => `<div class="fm-sw ${on ? 'on' : ''}" style="margin-right:0" data-act="${act}"></div>`;
 
+  let fmWho = 'all';
   function tabType() {
     let key = S.scope, sub = '';
     if (S.scope === 'uc') { sub = seg([['user', 'User'], ['char', 'Char']], 'ucsub', ucSub); key = ucSub; }
@@ -2180,26 +2211,33 @@
     const sbWeightH = `<div class="fm-prw fm-sbf" data-act="fold" data-k="sbWeight"><span class="fm-pl">粗细</span><span class="fp">${sumW}</span>${chv(FD.sbWeight)}</div>`;
     const sbWeightB = FD.sbWeight ? '' : sbp('sbWeight', '粗细', g.sbWeight)
       + `<div class="fm-prw"><span class="fm-pl">粗细增强</span>${swH('sbbold', g.sbBold)}</div><div class="fm-prw"><span class="fm-pl">粗细减弱</span>${swH('sbthin', g.sbThin)}</div>`;
-    const FM = S.fmt;
-    const fmtH = S.scope !== 'text' ? '' : `<div class="fm-gh"><span>特殊格式</span></div>` + seg([['indent', '首行缩进'], ['drop', '首字下沉']], 'fmmode', FM.mode)
-      + (!FM.mode ? '' : FM.mode === 'indent'
-        ? prow('data-fmt="1"', FM, [['indent', '缩进字数', '字']], { indent: 2 })
-        : prow('data-fmt="1"', FM, [['lines', '下沉行数', '行'], ['size', '首字大小', ''], ['weight', '首字粗细', '']], { lines: 2, size: '自动', weight: '默认' })
-          + `<div class="fm-card"><div class="fm-prw"><span class="fm-pl">首字斜体</span>${swH('fmit', FM.italic)}</div><div class="fm-prw" data-fmc="1"><span class="fm-pl">首字颜色</span>${colorCtl(FM.color, '默认', '')}<button class="fm-ib sm" data-act="fmcrs">${IC.reset}</button></div></div>`
-          + selRow('data-fmt="1"', FM.family, true, '首字字体'));
+    const FM = S.fmt, who = FM.mode === 'drop' && fmWho !== 'all' ? fmWho : '';
+    let fmtH = S.scope !== 'text' ? '' : `<div class="fm-gh"><span>特殊格式</span></div>` + seg([['indent', '首行缩进'], ['drop', '首字下沉']], 'fmmode', FM.mode);
+    if (fmtH && FM.mode === 'indent') fmtH += prow('data-fmt="1"', FM, [['indent', '缩进字数', '字']], { indent: 2 });
+    if (fmtH && FM.mode === 'drop') {
+      const tag = who || '1', own = who ? FM[who] : FM, eff = who ? fmFor(who) : FM;
+      const ph = who ? { lines: FM.lines ?? 2, size: FM.size ?? '自动', weight: FM.weight ?? '默认' } : { lines: 2, size: '自动', weight: '默认' };
+      fmtH += `<div class="fm-card"><div class="fm-prw"><span class="fm-pl">User 启用</span>${swH('fmonu', FM.on.user)}</div><div class="fm-prw"><span class="fm-pl">Char 启用</span>${swH('fmonc', FM.on.char)}</div></div>`
+        + seg([['all', '通用'], ['user', 'User 单独'], ['char', 'Char 单独']], 'fmwho', fmWho)
+        + prow(`data-fmt="${tag}"`, own, [['lines', '下沉行数', '行'], ['size', '首字大小', ''], ['weight', '首字粗细', '']], ph)
+        + `<div class="fm-card"><div class="fm-prw"><span class="fm-pl">首字斜体</span>${swH('fmit', eff.italic)}</div><div class="fm-prw" data-fmc="${tag}"><span class="fm-pl">首字颜色</span>${colorCtl(own.color || '', who ? '同通用' : '默认', who ? FM.color : '')}<button class="fm-ib sm" data-act="fmcrs">${IC.reset}</button></div></div>`
+        + selRow(`data-fmt="${tag}"`, eff.family, true, '首字字体')
+        + (who ? `<button class="fm-rsall" data-act="fmsame" style="color:var(--fg);margin:.2em 0 .6em">${IC.reset}<span>恢复与通用相同</span></button>` : '');
+    }
     const sw2 = `<div class="fm-card"><div class="fm-prw"><span class="fm-pl">恢复手机系统字体</span>${swH('gsys', g.sys)}</div><div class="fm-sub">开启后强制使用手机系统字体</div></div>
       ${fmtH}
       <div class="fm-gh"><span>状态栏</span></div>
       <div class="fm-card"><div class="fm-prw"><span class="fm-pl">状态栏字体同步</span>${swH('gsbar', g.sbar)}</div><div class="fm-sub">开启后状态栏字体样式跟随修改</div></div>
       <div class="fm-card"><div class="fm-prw" data-sbc="${key}"><span class="fm-pl">字体颜色</span>${colorCtl(g.sbColor, '默认', '')}<button class="fm-ib sm" data-act="sbcrs">${IC.reset}</button></div></div>
-      ${selRow(`data-g="${key}" data-sb="1"`, g.sbFamily, true)}
+      <div class="fm-card"><div class="fm-prw"><span class="fm-pl">恢复手机系统字体</span>${swH('sbsys', g.sbSys)}</div></div>
+      <div${g.sbSys ? ' class="fm-dim"' : ''}>${selRow(`data-g="${key}" data-sb="1"`, g.sbSys ? SYSV : g.sbFamily, true)}</div>
       <div class="fm-card">${sbSizeH}${sbSizeB}</div>
       <div class="fm-card">${sbWeightH}${sbWeightB}</div>
       <div class="fm-card"><div class="fm-prw"><input type="text" id="fm-sbsel" placeholder="自定义状态栏选择器（选填）" value="${esc(S.sbarSel)}" autocomplete="off" spellcheck="false"></div><div class="fm-sub">自动识别聊天里插入的 HTML 块；识别不准时，可在此填 CSS 选择器（各页共用）</div></div>
       ${thCardHTML()}`;
     const selH = selRow(`data-g="${key}"`, g.sys ? SYSV : g.family);
     const rstBar = `<div class="fm-sel fm-bar2 fm-rstc" data-act="greset"${S.scope === 'text' ? ' style="margin-bottom:.4em"' : ''}><span class="fl">${IC.reset}恢复默认</span></div>`;
-    const barsH = key !== 'chat' ? '' : `<div class="fm-card"><div class="fm-prw"><span class="fm-pl">包含顶栏底栏</span>${swH('gbars', g.bars)}</div><div class="fm-sub">开启后顶栏底栏的文字跟随聊天页字体，图标不变</div></div>`;
+    const barsH = key !== 'chat' ? '' : `<div class="fm-card"><div class="fm-prw"><span class="fm-pl">包含顶栏底栏</span>${swH('gbars', g.bars)}</div></div>`;
     return ovBanner() + seg([['global', '全局'], ['chat', '聊天页'], ['text', '正文'], ['uc', '角色']], 'scope', S.scope) + sub + rstBar
       + eye + barsH + (g.sys ? `<div class="fm-dim">${selH}</div>` : selH) + params + bw + sw2 + langSec(key);
   }
@@ -2209,7 +2247,8 @@
       + `<div class="fm-card"><div class="fm-prw"><span class="fm-pl">文字颜色自动适应背景</span>${swH('thauto', T0.auto)}</div></div>`
       + `<div class="fm-card"><div class="fm-prw" data-thc="bg"><span class="fm-pl">背景颜色</span>${colorCtl(T0.bg, '默认', '')}<button class="fm-ib sm" data-act="thcrs" data-k="bg">${IC.reset}</button></div>
       <div class="fm-prw" data-thc="color"><span class="fm-pl">文字颜色</span>${colorCtl(T0.color, '默认', '')}<button class="fm-ib sm" data-act="thcrs" data-k="color">${IC.reset}</button></div></div>`
-      + selRow('data-th="1"', T0.family, true) + prow('data-th="1"', T0, [['size', '字号', ''], ['weight', '粗细', '']], { size: '不跟随', weight: '不跟随' })
+      + `<div class="fm-card"><div class="fm-prw"><span class="fm-pl">恢复手机系统字体</span>${swH('thsys', T0.sys)}</div></div>`
+      + `<div${T0.sys ? ' class="fm-dim"' : ''}>${selRow('data-th="1"', T0.sys ? SYSV : T0.family, true)}</div>` + prow('data-th="1"', T0, [['size', '字号', ''], ['weight', '粗细', '']], { size: '不跟随', weight: '不跟随' })
       + `<div class="fm-card"><div class="fm-prw"><input type="text" id="fm-thsel" placeholder="自定义小剧场选择器（选填）" value="${esc(T0.sel)}" autocomplete="off" spellcheck="false"></div><div class="fm-sub">自动识别聊天里的小剧场；识别不准时，可在此填 CSS 选择器</div></div>`;
   }
   function langSec(key) {
@@ -2701,8 +2740,8 @@
     /* ----- 选择字体 ----- */
   const presetItems = () => visiblePresets().map(p => ({ val: 'p:' + p[0], name: p[1], css: preFam(p[0]) }));
   const mineItems = () => S.fonts.map(f => ({ val: 'f:' + f.id, name: f.name, css: resolveFamily('f:' + f.id), cat: f.cat || '' }));
-  const tgGet = t => t.t === 'fm' ? S.fmt.family : t.t === 'th' ? S.th.family : t.t === 'sb' ? (S.g[t.k].sbFamily || '') : t.t === 'l' ? ((S.g[t.g].lang || {})[t.k] || '') : t.t === 'b' ? (String(S.bind[t.k] || '').startsWith('font:') ? S.bind[t.k].slice(5) : '') : t.t === 'u' ? (S.ui[t.k] || '') : t.t === 'c' ? S.cx[t.k].family : S.g[t.k].family;
-  const tgSet = (t, v) => { if (t.t === 'fm') S.fmt.family = v; else if (t.t === 'th') S.th.family = v; else if (t.t === 'sb') S.g[t.k].sbFamily = v; else if (t.t === 'l') { const L = S.g[t.g].lang || (S.g[t.g].lang = {}); if (v) L[t.k] = v; else delete L[t.k]; } else if (t.t === 'b') { if (v) S.bind[t.k] = 'font:' + v; else delete S.bind[t.k]; } else if (t.t === 'u') S.ui[t.k] = v; else if (t.t === 'c') S.cx[t.k].family = v; else S.g[t.k].family = v; };
+  const tgGet = t => t.t === 'fm' ? (t.k === 'fm' ? S.fmt.family : S.fmt[t.k].family || '') : t.t === 'th' ? S.th.family : t.t === 'sb' ? (S.g[t.k].sbFamily || '') : t.t === 'l' ? ((S.g[t.g].lang || {})[t.k] || '') : t.t === 'b' ? (String(S.bind[t.k] || '').startsWith('font:') ? S.bind[t.k].slice(5) : '') : t.t === 'u' ? (S.ui[t.k] || '') : t.t === 'c' ? S.cx[t.k].family : S.g[t.k].family;
+  const tgSet = (t, v) => { if (t.t === 'fm') (t.k === 'fm' ? S.fmt : S.fmt[t.k]).family = v; else if (t.t === 'th') S.th.family = v; else if (t.t === 'sb') S.g[t.k].sbFamily = v; else if (t.t === 'l') { const L = S.g[t.g].lang || (S.g[t.g].lang = {}); if (v) L[t.k] = v; else delete L[t.k]; } else if (t.t === 'b') { if (v) S.bind[t.k] = 'font:' + v; else delete S.bind[t.k]; } else if (t.t === 'u') S.ui[t.k] = v; else if (t.t === 'c') S.cx[t.k].family = v; else S.g[t.k].family = v; };
   const tgName = t => t.t === 'fm' ? '特殊格式 · 首字' : t.t === 'th' ? '小剧场' : t.t === 'sb' ? '状态栏 · ' + (GNAME[t.k] || '') : t.t === 'l' ? (GNAME[t.g] || '') + ' · ' + ((FLANGS.find(l => l[0] === t.k) || [])[1] || '') + '字体' : t.t === 'b' ? t.k : t.t === 'u' ? '面板字体' : t.t === 'c' ? ((CITEMS.find(c => c[0] === t.k) || [])[1] || '') : GNAME[t.k];
   function fiHTML(it, isCur) {
     const open = pvOpen.has(it.val);
@@ -2999,7 +3038,7 @@
     if (a === 'tab') { S.tab = t.dataset.v; pick = null; save(); render(true); }
     else if (a === 'scope') { S.scope = t.dataset.v; save(); render(true); }
     else if (a === 'ucsub') { ucSub = t.dataset.v; render(true); }
-    else if (a === 'pick') { pick = t.dataset.fmt ? { t: 'fm', k: 'fm' } : t.dataset.th ? { t: 'th', k: 'th' } : t.dataset.sb ? { t: 'sb', k: t.dataset.g } : t.dataset.l ? { t: 'l', k: t.dataset.l, g: t.dataset.lg } : t.dataset.u ? { t: 'u', k: t.dataset.u } : t.dataset.c ? { t: 'c', k: t.dataset.c } : { t: 'g', k: t.dataset.g }; q = ''; pickRet = body.scrollTop; render(true); }
+    else if (a === 'pick') { pick = t.dataset.fmt ? { t: 'fm', k: t.dataset.fmt === '1' ? 'fm' : t.dataset.fmt } : t.dataset.th ? { t: 'th', k: 'th' } : t.dataset.sb ? { t: 'sb', k: t.dataset.g } : t.dataset.l ? { t: 'l', k: t.dataset.l, g: t.dataset.lg } : t.dataset.u ? { t: 'u', k: t.dataset.u } : t.dataset.c ? { t: 'c', k: t.dataset.c } : { t: 'g', k: t.dataset.g }; q = ''; pickRet = body.scrollTop; render(true); }
     else if (a === 'pkback') { pendPick = null; pick = null; render(); body.scrollTop = pickRet; }
     else if (a === 'pkreset') { pendPick = null; tgSet(pick, ''); apply(); if (pick.t === 'u') theme(); save(); render(); toast('已恢复默认'); }
     else if (a === 'choose') {
@@ -3077,8 +3116,13 @@
     else if (a === 'thauto') { S.th.auto = !S.th.auto; apply(); save(); render(); }
     else if (a === 'thcrs') { S.th[t.dataset.k] = ''; apply(); save(); render(); }
     else if (a === 'fmmode') { S.fmt.mode = S.fmt.mode === t.dataset.v ? '' : t.dataset.v; apply(); save(); render(); }
-    else if (a === 'fmit') { S.fmt.italic = !S.fmt.italic; apply(); save(); render(); }
-    else if (a === 'fmcrs') { S.fmt.color = ''; apply(); save(); render(); }
+    else if (a === 'fmit') { if (fmWho === 'all') S.fmt.italic = !S.fmt.italic; else S.fmt[fmWho].italic = !fmFor(fmWho).italic; apply(); save(); render(); }
+    else if (a === 'fmcrs') { (fmWho === 'all' ? S.fmt : S.fmt[fmWho]).color = ''; apply(); save(); render(); }
+    else if (a === 'fmwho') { fmWho = t.dataset.v; render(); }
+    else if (a === 'fmonu' || a === 'fmonc') { const r = a === 'fmonu' ? 'user' : 'char'; S.fmt.on[r] = !S.fmt.on[r]; apply(); save(); render(); }
+    else if (a === 'fmsame' && fmWho !== 'all') { S.fmt[fmWho] = {}; apply(); save(); render(); }
+    else if (a === 'sbsys') { const g = S.g[S.scope === 'uc' ? ucSub : S.scope]; g.sbSys = !g.sbSys; apply(); save(); render(); }
+    else if (a === 'thsys') { S.th.sys = !S.th.sys; apply(); save(); render(); }
     else if (a === 'ccrs') { const k = t.closest('[data-c]').dataset.c; S.colors[k] = ''; apply(); save(); render(); }
     else if (a === 'crs') {
       const r = t.closest('[data-c]'), k = r.dataset.c;
@@ -3335,7 +3379,7 @@
         if (isHex6(v)) sw.value = v;
       }
       dot.classList.toggle('unset', !v); dot.style.background = v || '';
-      if (cr.dataset.fmc) { S.fmt.color = v; liveApply(el); }
+      if (cr.dataset.fmc) { (cr.dataset.fmc === '1' ? S.fmt : S.fmt[cr.dataset.fmc]).color = v; liveApply(el); }
       else if (cr.dataset.thc) { S.th[cr.dataset.thc] = v; liveApply(el); }
       else if (cr.dataset.sbc) { S.g[cr.dataset.sbc].sbColor = v; liveApply(el); }
       else if (cr.dataset.fxk) { S.fx[cr.dataset.fx][FXC[cr.dataset.fxk]] = v; updPvColor(cr.dataset.fx); liveApply(el); }
