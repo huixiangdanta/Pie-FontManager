@@ -87,7 +87,7 @@
   const STYLE_ITEMS = CITEMS.filter(c => c[0] !== 'text');
   const STYLE_KEYS = STYLE_ITEMS.map(c => c[0]);
   const newGroup = () => ({ family: '', size: null, lineHeight: null, para: null, ls: null, pad: null, weight: null, bold: false, thin: false, sys: false, sbar: false, numSys: true, sbSize: null, sbWeight: null, sbFamily: '', sbSys: false, sbColor: '', sbScale: null, sbShrink: null, sbBold: false, sbThin: false, bars: false, lang: {} });
-  const newFx = () => ({ line: '', lineColor: '', lpos: '', lth: null, loff: null, lbh: null, lpx: null, dsz: '', dpx: null, dgap: null, lround: '', lrad: null, mark: '', markColor: '', grad: '', markColor2: '', markColor3: '', g3: false, gp1: null, gp2: null, gline: false, round: '', rad: null, mh: null, mpx: null, mwrap: false, open: false });
+  const newFx = () => ({ line: '', lineColor: '', lpos: '', lth: null, loff: null, lbh: null, lpx: null, dsz: '', dpx: null, dgap: null, lround: '', lrad: null, mark: '', markColor: '', grad: '', markColor2: '', markColor3: '', g3: false, gp1: null, gp2: null, gline: false, lgrad: false, lineColor2: '', lineColor3: '', l3: false, lp1: null, lp2: null, lline: false, round: '', rad: null, mh: null, mpx: null, mwrap: false, open: false });
   const newCx = () => ({ family: '', size: null, weight: null, bold: false, thin: false });
   const newFmt = () => ({ on: { user: true, char: true }, user: {}, char: {}, mode: '', indent: null, size: null, lines: null, weight: null, italic: false, color: '', family: '' });
   const newTh = () => ({ family: '', color: '', bg: '', auto: false, size: null, weight: null, sel: '', sys: false });
@@ -265,7 +265,7 @@
         s.extSel = typeof o.extSel === 'string' ? o.extSel : '';
         s.th = newTh();
         s.fmt = newFmt();
-        if (o.fmt && typeof o.fmt === 'object') { const t = o.fmt; s.fmt.mode = ['indent', 'drop'].includes(t.mode) ? t.mode : ''; s.fmt.family = fixVal(t.family); s.fmt.italic = !!t.italic; s.fmt.color = typeof t.color === 'string' ? t.color : ''; for (const k of ['indent', 'size', 'lines', 'weight']) s.fmt[k] = (t[k] !== null && t[k] !== '' && Number.isFinite(+t[k])) ? +t[k] : null; }
+        if (o.fmt && typeof o.fmt === 'object') { const t = o.fmt; s.fmt.mode = ['indent', 'drop', 'hang'].includes(t.mode) ? t.mode : ''; s.fmt.family = fixVal(t.family); s.fmt.italic = !!t.italic; s.fmt.color = typeof t.color === 'string' ? t.color : ''; for (const k of ['indent', 'size', 'lines', 'weight']) s.fmt[k] = (t[k] !== null && t[k] !== '' && Number.isFinite(+t[k])) ? +t[k] : null; }
         for (const r of ['user', 'char']) {
           const f = (o.fmt && o.fmt[r]) || {}, d = s.fmt[r] = {};
           s.fmt.on[r] = !(o.fmt && o.fmt.on && o.fmt.on[r] === false);
@@ -291,8 +291,8 @@
       const f = s.fx[k], pick = (v, arr) => arr.includes(v) ? v : '', num = v => (typeof v === 'number' && isFinite(v)) ? v : null;
       f.line = pick(f.line, ['', 'none', 'solid', 'double', 'wavy', 'dashed', 'ddash', 'dotted', 'ddot', 'dotmark', 'box', 'dbox']); f.lround = pick(f.lround, ['', 'sq', 'rd']); f.dsz = pick(f.dsz, ['', 's', 'l']); f.lrad = num(f.lrad); f.lpos = pick(f.lpos, ['', 'under', 'over', 'through', 'both']);
       f.mark = pick(f.mark, ['', 'none', 'full', 'half', 'third', 'upper']); f.grad = pick(f.grad, ['', 'h', 'v']); f.round = pick(f.round, ['', 'sq', 'rd']);
-      f.lth = num(f.lth); f.loff = num(f.loff); f.lbh = num(f.lbh); f.dpx = num(f.dpx); f.dgap = num(f.dgap); f.lpx = num(f.lpx); f.mh = num(f.mh); f.mpx = num(f.mpx); f.rad = num(f.rad); f.mwrap = !!f.mwrap; f.g3 = !!f.g3; f.gline = !!f.gline; f.gp1 = num(f.gp1); f.gp2 = num(f.gp2); f.open = !!f.open;
-      for (const c of ['lineColor', 'markColor', 'markColor2', 'markColor3']) if (typeof f[c] !== 'string') f[c] = '';
+      f.lth = num(f.lth); f.loff = num(f.loff); f.lbh = num(f.lbh); f.dpx = num(f.dpx); f.dgap = num(f.dgap); f.lpx = num(f.lpx); f.mh = num(f.mh); f.mpx = num(f.mpx); f.rad = num(f.rad); f.mwrap = !!f.mwrap; f.g3 = !!f.g3; f.gline = !!f.gline; f.gp1 = num(f.gp1); f.gp2 = num(f.gp2); f.lgrad = !!f.lgrad; f.l3 = !!f.l3; f.lline = !!f.lline; f.lp1 = num(f.lp1); f.lp2 = num(f.lp2); f.open = !!f.open;
+      for (const c of ['lineColor', 'markColor', 'markColor2', 'markColor3', 'lineColor2', 'lineColor3']) if (typeof f[c] !== 'string') f[c] = '';
     }
     for (const k of CKEYS) { s.cx[k].family = fixVal(s.cx[k].family); s.cx[k].bold = !!s.cx[k].bold; s.cx[k].thin = !!s.cx[k].thin && !s.cx[k].bold; }
     for (const k of GROUPS) { const L = s.g[k].lang, o2 = {}; if (L && typeof L === 'object') for (const l of LKEYS) if (typeof L[l] === 'string' && /^[pf]:/.test(L[l])) o2[l] = L[l]; s.g[k].lang = o2; }
@@ -741,7 +741,14 @@
   /* 状态栏自选字体 / 颜色：填了才单独生效，不填就保持原样 */
   const sbFamOf = k => { const x = (EF || S).g[k] || {}, f = resolveFamily(x.sbSys ? SYSV : x.sbFamily), l = gStack((VALS[k] || {}).lang); return f && l ? l + ',' + f : f; };
   const colOK = c => { try { return !!c && P.CSS.supports('color', c); } catch (e) { return false; } };
-  const FXC = { line: 'lineColor', mark: 'markColor', mark2: 'markColor2', mark3: 'markColor3' };
+  const FXC = { line: 'lineColor', mark: 'markColor', mark2: 'markColor2', mark3: 'markColor3', line2: 'lineColor2', line3: 'lineColor3' };
+  const lineG = f => ({ dir: 'h', c1: f.lineColor || GD1, cm: f.l3 ? (f.lineColor3 || GD3) : '', c2: f.lineColor2 || GD2, p1: f.lp1, p2: f.lp2 });
+  /* 渐变划线用 SVG 画（虚线、点线、波浪线、边框都能带渐变）。SVG 没有“分界提示”，用平移色标实现滑动条比例 */
+  const gStops = g => { const [a, b] = gPos(!!g.cm, g.p1, g.p2), st = (c, o) => `<stop offset='${o}%' stop-color='${esc(c)}'/>`;
+    if (!g.cm) return st(g.c1, Math.max(0, 2 * a - 100)) + st(g.c2, Math.min(100, 2 * a));
+    const m = (a + b) / 2; return st(g.c1, Math.max(0, 2 * a - m)) + st(g.cm, Math.min(m, 2 * a)) + st(g.cm, Math.max(m, 2 * b - 100)) + st(g.c2, Math.min(100, 2 * b - m)); };
+  const gSvg = (g, h, body, defs = '') => `url("data:image/svg+xml,${encodeURIComponent(`<svg xmlns='http://www.w3.org/2000/svg' width='100%' height='${h}'><defs><linearGradient id='g' gradientUnits='userSpaceOnUse' x1='0' x2='100%' y1='0' y2='0'>${gStops(g)}</linearGradient>${defs}</defs>${body}</svg>`)}")`;
+  const fxEm = k => { try { const e = doc.querySelector('#chat .mes_text') || doc.body, cs = P.getComputedStyle(e); return (((EF || S).cx[k] || {}).size || parseFloat(cs.fontSize) || 16) + (parseFloat(cs.letterSpacing) || 0); } catch (x) { return 16; } };
   const markG = f => ({ dir: f.grad, c1: f.markColor || FXDEF, cm: f.g3 ? (f.markColor3 || MGD3) : '', c2: f.markColor2 || '#ffffff', p1: f.gp1, p2: f.gp2 });
   const fxTextCol = () => { try { const e = doc.querySelector('#chat .mes_text') || doc.body; const c = P.getComputedStyle(e).color; return /^rgba?\(/.test(c) ? c.replace(/\s+/g, '') : '#808080'; } catch (x) { return '#808080'; } };
   const fxDecls = (k, f, top, cur) => {
@@ -752,7 +759,9 @@
     const over = pos === 'over', thru = pos === 'through';
     const isBox = f.line === 'box' || f.line === 'dbox';
     const rngOn = f.lpx != null && Number.isFinite(f.lpx);       /* 设置了左右范围：单实线 / 双实线 / 虚线 / 点线改用底纹来画（原生下划线没法调长短） */
-    const native = ['solid', 'double', 'wavy', 'dashed', 'dotted'].includes(f.line) && !rngOn;
+    const lg = f.lgrad && f.line && f.line !== 'none' ? lineG(f) : null;
+    if (lg && !f.lineColor) lg.c1 = top ? top.c1 : (cur || fxTextCol());
+    const native = ['solid', 'double', 'wavy', 'dashed', 'dotted'].includes(f.line) && !rngOn && !lg;
     let extT = '0px', extB = '0px';                              /* 划线占用的上 / 下方空间：涂色「包裹划线」时要延伸到这里 */
     const mx = a => a.length === 1 ? a[0] : `max(${a.join(',')})`;
     /* 用底纹画线。左右范围：正数向外扩（加左右 padding），负数向里缩（缩短底纹） */
@@ -763,9 +772,10 @@
       const W = iX ? `calc(100% - ${2 * iX}px)` : '100%';
       if (kind === 'wavy') {
         const p = Math.max(4, th * 3), cy = th / 2 + p / 2, Hw = p + th, cc = col === 'currentColor' ? (cur || fxTextCol()) : col;
+        const gw = lg ? gSvg(lg, Hw, `<rect width='100%' height='${Hw}' fill='url(#g)' mask='url(#m)'/>`, `<pattern id='w' width='${2 * p}' height='${Hw}' patternUnits='userSpaceOnUse'><path d='M0 ${cy} Q ${p / 2} ${cy - p / 2 - th / 2} ${p} ${cy} T ${2 * p} ${cy}' fill='none' stroke='#fff' stroke-width='${th}'/></pattern><mask id='m'><rect width='100%' height='${Hw}' fill='url(#w)'/></mask>`) : '';
         const svg = `<svg xmlns='http://www.w3.org/2000/svg'><defs><pattern id='w' width='${2 * p}' height='${Hw}' patternUnits='userSpaceOnUse'><path d='M0 ${cy} Q ${p / 2} ${cy - p / 2 - th / 2} ${p} ${cy} T ${2 * p} ${cy}' fill='none' stroke='${cc}' stroke-width='${th}'/></pattern></defs><rect width='100%' height='${Hw}' fill='url(#w)'/></svg>`;
         const y = thru ? '50%' : over ? '0px' : '100%';
-        layers.push({ img: `url("data:image/svg+xml,${encodeURIComponent(svg)}")`, pos: `${iX}px ${thru ? `calc(50% - ${Hw / 2}px)` : y}`, size: `${W} ${Hw}px`, rep: 'no-repeat' });
+        layers.push({ img: gw || `url("data:image/svg+xml,${encodeURIComponent(svg)}")`, pos: `${iX}px ${thru ? `calc(50% - ${Hw / 2}px)` : y}`, size: `${W} ${Hw}px`, rep: 'no-repeat' });
         if (!thru) { const sp = fudge ? `max(0px,calc(${offEff + Hw}px - .2em))` : `${offEff + Hw}px`; if (over) { padT.push(sp); extT = sp; } else { padB.push(sp); extB = sp; } }
         if (pX) padX.push(pX + 'px');
         return;
@@ -774,7 +784,11 @@
       const dash = Math.max(4, th * 4), hole = Math.max(3, th * 3);
       for (let i = 0; i < n; i++) {
         const y = thru ? `calc(50% + ${+(th / 2 - Ht / 2 + i * step).toFixed(2)}px)` : over ? `${i * step}px` : `calc(100% - ${i * step}px)`;
-        if (dotK && !iX) layers.push({ img: `radial-gradient(circle closest-side,${col} 90%,transparent 100%)`, pos: `0 ${y}`, size: `${th * 2 + 1}px ${th}px`, rep: 'repeat-x' });
+        if (lg) {
+          const da = dashK ? ` stroke-dasharray='${dash} ${hole}'` : dotK ? ` stroke-dasharray='${th} ${th}'` : '';
+          layers.push({ img: gSvg(lg, th, `<line x1='0' x2='100%' y1='${th / 2}' y2='${th / 2}' stroke='url(#g)' stroke-width='${th}'${da}/>`), pos: `${iX}px ${y}`, size: `${W} ${th}px`, rep: 'no-repeat' });
+        }
+        else if (dotK && !iX) layers.push({ img: `radial-gradient(circle closest-side,${col} 90%,transparent 100%)`, pos: `0 ${y}`, size: `${th * 2 + 1}px ${th}px`, rep: 'repeat-x' });
         else {
           const img = dashK ? `repeating-linear-gradient(90deg,${col} 0 ${dash}px,transparent ${dash}px ${dash + hole}px)` : dotK ? `repeating-linear-gradient(90deg,${col} 0 ${th}px,transparent ${th}px ${th * 2}px)` : `linear-gradient(${col},${col})`;
           layers.push({ img, pos: `${iX}px ${y}`, size: `${W} ${th}px`, rep: 'no-repeat' });
@@ -798,14 +812,23 @@
          点的大小 dpx、点与文字距离 dgap、下方 / 上方留白 loff 都只改内边距，不影响行高 */
       const D = Math.max(0.5, f.dpx != null ? f.dpx : ({ s: 2, l: 6 }[f.dsz] || 3)), gap = f.dgap == null ? 2 : f.dgap, ex = 0;
       const tot = gap + D, pad = Math.max(0, tot) + ex, tile = 'calc(1em + var(--fm-ls,0px))';
-      const img = `radial-gradient(circle at .5em 50%,${col} ${+(D / 2 - 0.5).toFixed(2)}px,transparent ${+(D / 2).toFixed(2)}px)`;
+      let img = `radial-gradient(circle at .5em 50%,${col} ${+(D / 2 - 0.5).toFixed(2)}px,transparent ${+(D / 2).toFixed(2)}px)`;
+      let tileW = tile;
+      if (lg) { const em = fxEm(k); img = gSvg(lg, D, `<rect width='100%' height='${D}' fill='url(#g)' mask='url(#m)'/>`, `<pattern id='p' width='${em}' height='${D}' patternUnits='userSpaceOnUse'><circle cx='${em / 2}' cy='${D / 2}' r='${D / 2}' fill='#fff'/></pattern><mask id='m'><rect width='100%' height='${D}' fill='url(#p)'/></mask>`); tileW = '100%'; }
       d.push('text-decoration-line:none', 'border-top:0', 'border-bottom:0');
-      if (over) { padT.push(pad + 'px'); extT = pad + 'px'; layers.push({ img, pos: `0 ${ex + Math.max(0, -tot)}px`, size: `${tile} ${D}px`, rep: 'repeat-x' }); }
-      else { padB.push(pad + 'px'); extB = pad + 'px'; layers.push({ img, pos: `0 calc(100% + ${Math.min(0, tot) - ex}px)`, size: `${tile} ${D}px`, rep: 'repeat-x' }); }
+      if (over) { padT.push(pad + 'px'); extT = pad + 'px'; layers.push({ img, pos: `0 ${ex + Math.max(0, -tot)}px`, size: `${tileW} ${D}px`, rep: 'repeat-x' }); }
+      else { padB.push(pad + 'px'); extB = pad + 'px'; layers.push({ img, pos: `0 calc(100% + ${Math.min(0, tot) - ex}px)`, size: `${tileW} ${D}px`, rep: 'repeat-x' }); }
     } else if (isBox) {
       const rx = f.lpx == null ? 2 : f.lpx, ry = Number(f.lbh) || 0;
       d.push('text-decoration-line:none');
-      if (rx >= 0 && ry >= 0) {
+      if (lg) {
+        const iX = Math.max(0, -rx), iY = Math.max(0, -ry), rad = f.lround === 'rd' ? (f.lrad == null ? 6 : f.lrad) : 0;
+        d.push('border:0'); padX.push(Math.max(0, rx) + th + 'px'); padT.push(Math.max(0, ry) + th + 'px'); padB.push(Math.max(0, ry) + th + 'px');
+        if (f.lround === 'sq') d.push('border-radius:0'); else if (rad) d.push(`border-radius:${rad}px`);
+        const da = f.line === 'dbox' ? ` stroke-dasharray='${Math.max(3, th * 3)} ${Math.max(2, th * 2)}'` : '';
+        layers.push({ img: gSvg(lg, '100%', `<rect width='100%' height='100%' rx='${rad}' fill='none' stroke='url(#g)' stroke-width='${th * 2}'${da}/>`), pos: `${iX}px ${iY}px`, size: `${iX ? `calc(100% - ${2 * iX}px)` : '100%'} ${iY ? `calc(100% - ${2 * iY}px)` : '100%'}`, rep: 'no-repeat' });
+      }
+      else if (rx >= 0 && ry >= 0) {
         d.push(`border:${th}px ${f.line === 'box' ? 'solid' : 'dashed'} ${col}`);
         padX.push(rx + 'px'); if (ry) { padT.push(ry + 'px'); padB.push(ry + 'px'); }
         if (f.lround === 'sq') d.push('border-radius:0'); else if (f.lround === 'rd') d.push(`border-radius:${f.lrad == null ? 6 : f.lrad}px`);
@@ -1058,7 +1081,8 @@
         if (!EF.fx[k].lineColor) { d.push(`text-decoration-color:${gc.c1}`); if (/box/.test(EF.fx[k].line || '')) d.push(`border-color:${gc.c1}`); }
       }
       { const f = EF.fx[k] || {}, markW = f.grad === 'h' && !f.gline && f.mark && f.mark !== 'none';
-        if ((gWhole(gc) || markW) && !/box/.test(f.line || '')) d.push('-webkit-box-decoration-break:slice', 'box-decoration-break:slice'); }
+        const lineW = f.lgrad && !f.lline && f.line && f.line !== 'none';
+        if ((gWhole(gc) || markW || lineW) && !/box/.test(f.line || '')) d.push('-webkit-box-decoration-break:slice', 'box-decoration-break:slice'); }
       if (k === 'blockquote') {
         GW.ownBq = !!c;
         if (gWhole(gc)) {
@@ -1081,10 +1105,10 @@
         css += `${T}>p${X}${nsb} :where(*){text-indent:0!important}\n`;
         css += `${T}>p[data-fm-noin][data-fm-noin]${X}${nsb}{text-indent:0!important}\n`;
       }
-      else if (fm.mode === 'drop') for (const r of ['user', 'char']) {
+      else if (isCap(fm.mode)) for (const r of ['user', 'char']) {
         if (!fm.on[r]) continue;
         const c = fmFor(r);
-          const cap = ['float:left', `font-size:var(--fm-dcs,${c.size ?? 3}em)`, 'line-height:var(--fm-dch,1)', 'margin:var(--fm-dct,0) .1em var(--fm-dcb,0) 0', 'padding:0', 'text-indent:0', 'letter-spacing:0', 'vertical-align:top'], ff = resolveFamily(c.family);
+          const cap = ['float:left', `font-size:var(--fm-dcs,${c.size ?? 3}em)`, 'line-height:var(--fm-dch,1)', 'margin:var(--fm-dct,0) .1em var(--fm-dcb,0) var(--fm-dcml,0)', 'padding:0', 'text-indent:0', 'letter-spacing:0', 'vertical-align:top'], ff = resolveFamily(c.family);
           if (c.weight != null) cap.push(...weightDecls(c.weight));
           if (c.italic) cap.push('font-style:italic');
           /* 整体渐变下首字是浮动块，吃不到渐变：没单独设颜色时用起点色，避免首字变透明 */
@@ -1606,6 +1630,19 @@
   };
   /* 首字下沉：大字浮动在段落左上角，顶端对齐第一行文字（不是第一行的行框），底部补到整数行，
      这样正文才会整齐地绕着它排。第一个有字的段落如果在状态栏里，跳过它去找真正的正文 */
+  const isCap = m => m === 'drop' || m === 'hang';
+  /* 首字悬挂：整段左侧让出首字的宽度，首字挂在这块空白里，所有行都排在首字右侧 */
+  const dcUnhang = p => { if (!p || !p.hasAttribute('data-fm-dch')) return; p.removeAttribute('data-fm-dch'); ['padding-left', 'display', 'text-indent'].forEach(k => p.style.removeProperty(k)); };
+  const dcHang = (p, sp) => {
+    dcUnhang(p);
+    const w = sp.getBoundingClientRect().width + (parseFloat(P.getComputedStyle(sp).marginRight) || 0); if (!w) return;
+    const pad = parseFloat(P.getComputedStyle(p).paddingLeft) || 0;
+    p.setAttribute('data-fm-dch', '1');
+    p.style.setProperty('padding-left', (pad + w) + 'px', 'important');
+    p.style.setProperty('display', 'flow-root', 'important');   /* 段落太短时也把首字包在本段里 */
+    p.style.setProperty('text-indent', '0', 'important');
+    sp.style.setProperty('--fm-dcml', -w + 'px');
+  };
   const dcSkip = '[data-fm-sbm],[data-fm-ext],[data-fm-th],details,iframe';
   const dcHid = 'style,script,noscript,template,textarea,svg';
   const dcNode = p => {
@@ -1615,7 +1652,7 @@
   let dcGen = 0, lastFull = 0, lastLook = '';
   /* 美化指纹：主题名 + 页面里样式表的总长度（不含本脚本的），变了就立刻整页重扫 */
   const lookSig = () => { let n = 0; doc.querySelectorAll('style:not([id^="fm-"])').forEach(e => { n += e.textContent.length; }); return curTheme() + '|' + n + '|' + doc.body.className; };
-  const dcUnwrap = sp => { const par = sp.parentNode; if (!par) return; const q = sp.closest('p'); dcUngap(q); while (sp.firstChild) par.insertBefore(sp.firstChild, sp); sp.remove(); par.normalize(); };
+  const dcUnwrap = sp => { const par = sp.parentNode; if (!par) return; const q = sp.closest('p'); dcUngap(q); dcUnhang(q); while (sp.firstChild) par.insertBefore(sp.firstChild, sp); sp.remove(); par.normalize(); };
   /* 量这一段的字号 / 行高，算出大字的字号、上边距、下边距：
      大字顶端对齐第一行文字，占满「下沉行数」行；只填行数 = 自动按行数定字号；只填大小 = 行数自动；都填 = 字号按大小、至少占满行数 */
   const dcMeasure = sp => {
@@ -1647,6 +1684,8 @@
   const dcFit = sp => {
     try {
       const p = sp.closest('p'); if (!p || !sp.__dcl) return;
+      if (S.fmt.mode === 'hang') { dcUngap(p); dcHang(p, sp); return; }
+      dcUnhang(p); sp.style.removeProperty('--fm-dcml');
       const h = p.getBoundingClientRect().height; if (!h) return;
       if (h < (sp.__dcl - 0.5) * sp.__dch) { p.setAttribute('data-fm-dcp', '1'); dcGap(p, ['bottom']); dcGap(p.nextElementSibling, ['top']); }
       else dcUngap(p);
@@ -1696,12 +1735,15 @@
     return !['inline', 'none', 'contents', 'ruby'].includes(c.display) || c.backgroundImage !== 'none' || !/^(transparent|rgba\(.*,\s*0\))$/.test(c.backgroundColor);
   };
   const noinMark = mt => {
-    for (const p of mt.children) {
+    /* 判断气泡要看美化原本的样式：关掉本脚本样式，免得把自己加的渐变 / 涂色当成气泡 */
+    let off = false;
+    try { for (const p of mt.children) {
       if (p.tagName !== 'P') continue;
       try {
         const sig = ifrGen + '|' + p.childNodes.length + '|' + p.textContent.length;
         if (p.__fmNi === sig) continue;
         p.__fmNi = sig;
+        if (!off) { sheetsOff(); off = true; }
         const c = P.getComputedStyle(p);
         let box = c.display !== 'block' || c.backgroundImage !== 'none' || !/^(transparent|rgba\(.*,\s*0\))$/.test(c.backgroundColor);
         /* 沿着开头一层层往里找，直到碰到文字 */
@@ -1713,7 +1755,7 @@
         }
         if (box !== p.hasAttribute('data-fm-noin')) p.toggleAttribute('data-fm-noin', box);
       } catch (e) {}
-    }
+    } } finally { if (off) sheetsOn(); }
   };
   function noinFix(roots) {
     if (!(S.enabled && S.fmt && S.fmt.mode === 'indent')) return;
@@ -1759,7 +1801,7 @@
   }
   let dcOn = false;
   function dcFix(roots) {
-    if (!(S.enabled && S.fmt && S.fmt.mode === 'drop')) { if (dcOn) { dcClr(); dcOn = false; } return; }
+    if (!(S.enabled && S.fmt && isCap(S.fmt.mode))) { if (dcOn) { dcClr(); dcOn = false; } return; }
     const full = !dcOn || !roots, set = new Set(); dcOn = true;
     if (full) doc.querySelectorAll('#chat .mes_text').forEach(m => set.add(m));
     else roots.forEach(r => { try { const m = r.closest && r.closest('.mes_text'); if (m) set.add(m); if (r.querySelectorAll) r.querySelectorAll('.mes_text').forEach(x => set.add(x)); } catch (e) {} });
@@ -2223,6 +2265,10 @@
   const btn = doc.createElement('div'); btn.id = 'fm-btn';
   const panel = doc.createElement('div'); panel.id = 'fm-panel';
   const SR = panel.attachShadow({ mode: 'open' });
+  /* 面板里的触摸 / 方向键不往外传，否则酒馆会当成左右滑动切换回复 */
+  panel.setAttribute('data-swipe-ignore', 'true');
+  for (const ev of ['touchstart', 'touchmove', 'touchend']) panel.addEventListener(ev, e => e.stopPropagation(), { passive: true });
+  panel.addEventListener('keydown', e => { if (/^Arrow/.test(e.key)) e.stopPropagation(); });
   const pst = doc.createElement('style'); pst.textContent = PANEL_CSS; SR.appendChild(pst);
   const inner = doc.createElement('div'); inner.id = 'fm-in'; SR.appendChild(inner);
   inner.innerHTML = `
@@ -2308,15 +2354,15 @@
     const sbWeightH = `<div class="fm-prw fm-sbf" data-act="fold" data-k="sbWeight"><span class="fm-pl">粗细</span><span class="fp">${sumW}</span>${chv(FD.sbWeight)}</div>`;
     const sbWeightB = FD.sbWeight ? '' : sbp('sbWeight', '粗细', g.sbWeight)
       + `<div class="fm-prw"><span class="fm-pl">粗细增强</span>${swH('sbbold', g.sbBold)}</div><div class="fm-prw"><span class="fm-pl">粗细减弱</span>${swH('sbthin', g.sbThin)}</div>`;
-    const FM = S.fmt, who = FM.mode === 'drop' && fmWho !== 'all' ? fmWho : '';
-    let fmtH = S.scope !== 'text' ? '' : `<div class="fm-gh"><span>特殊格式</span></div>` + seg([['indent', '首行缩进'], ['drop', '首字下沉']], 'fmmode', FM.mode);
+    const FM = S.fmt, who = isCap(FM.mode) && fmWho !== 'all' ? fmWho : '';
+    let fmtH = S.scope !== 'text' ? '' : `<div class="fm-gh"><span>特殊格式</span></div>` + seg([['indent', '首行缩进'], ['drop', '首字下沉'], ['hang', '首字悬挂']], 'fmmode', FM.mode);
     if (fmtH && FM.mode === 'indent') fmtH += prow('data-fmt="1"', FM, [['indent', '缩进字数', '字']], { indent: 2 });
-    if (fmtH && FM.mode === 'drop') {
+    if (fmtH && isCap(FM.mode)) {
       const tag = who || '1', own = who ? FM[who] : FM, eff = who ? fmFor(who) : FM;
       const ph = who ? { lines: FM.lines ?? 2, size: FM.size ?? '自动', weight: FM.weight ?? '默认' } : { lines: 2, size: '自动', weight: '默认' };
       fmtH += `<div class="fm-card"><div class="fm-prw"><span class="fm-pl">User 启用</span>${swH('fmonu', FM.on.user)}</div><div class="fm-prw"><span class="fm-pl">Char 启用</span>${swH('fmonc', FM.on.char)}</div></div>`
         + seg([['all', '通用'], ['user', 'User'], ['char', 'Char']], 'fmwho', fmWho)
-        + prow(`data-fmt="${tag}"`, own, [['lines', '下沉行数', '行'], ['size', '首字大小', ''], ['weight', '首字粗细', '']], ph)
+        + prow(`data-fmt="${tag}"`, own, [['lines', FM.mode === 'hang' ? '首字行数' : '下沉行数', '行'], ['size', '首字大小', ''], ['weight', '首字粗细', '']], ph)
         + `<div class="fm-card"><div class="fm-prw"><span class="fm-pl">首字斜体</span>${swH('fmit', eff.italic)}</div><div class="fm-prw" data-fmc="${tag}"><span class="fm-pl">首字颜色</span>${colorCtl(own.color || '', who ? '同通用' : '默认', who ? FM.color : '')}<button class="fm-ib sm" data-act="fmcrs">${IC.reset}</button></div></div>`
         + selRow(`data-fmt="${tag}"`, eff.family, true, '首字字体')
         + (who ? `<button class="fm-rsall" data-act="fmsame" style="color:var(--fg);margin:.2em 0 .6em">${IC.reset}<span>恢复与通用相同</span></button>` : '');
@@ -2385,7 +2431,10 @@
           : fxNum(k, 'lth', '线条粗细', '1px', f.lth) + (fr ? '' : fxNum(k, 'loff', '与文字距离', ['ddash', 'ddot'].includes(f.line) ? '0px' : '3px', f.loff)))
         + (fr ? fxNum(k, 'lbh', '框上下高度', '0px', f.lbh) : '')
         + (rng ? fxNum(k, 'lpx', fr ? '框左右宽度' : '线条宽度', fr ? '2px' : '0px', f.lpx) : '')
-        + fxCol(k, 'line', '线条颜色', f.lineColor, '跟随文字')
+        + fxT('线条颜色样式') + chips([['', '纯色'], ['1', '渐变']], 'lgrad', f.lgrad ? '1' : '')
+        + (f.lgrad ? fxT('颜色数量') + chips([['', '双色'], ['1', '三色']], 'l3', f.l3 ? '1' : '') + (fr ? '' : fxT('渐变方式') + chips([['', '整体渐变'], ['1', '每行渐变']], 'lline', f.lline ? '1' : '')) : '')
+        + fxCol(k, 'line', f.lgrad ? '渐变起点色' : '线条颜色', f.lineColor, '跟随文字')
+        + (f.lgrad && f.l3 ? fxCol(k, 'line3', '渐变中间色', f.lineColor3, '默认灰', GD3) : '') + (f.lgrad ? fxCol(k, 'line2', '渐变终点色', f.lineColor2, '默认浅灰', GD2) + gSlider('line', k, lineG(f)) : '')
         + (fr ? fxT('边角') + chips(FXR, 'lround', f.lround) + (f.lround === 'rd' ? fxNum(k, 'lrad', '圆角大小', '6px', f.lrad) : '') + `<div class="fm-prw"><span class="fm-pl">全闭合</span>${swH('lopen', !f.open)}</div>` : '')) + `</div>`;
     const c2 = `<div class="fm-card" style="margin-top:.5em">` + fxLab('涂色', 'mark') + chips(FXM, 'mark', f.mark)
       + fxDim(mo, fxT('样式') + chips(FXG, 'grad', f.grad)
@@ -3331,7 +3380,7 @@
     else if (a === 'fxset') { const k = t.closest('.fm-ci').dataset.c; S.fx[k][t.dataset.f] = t.dataset.v; apply(); save(); render(); }
     else if (a === 'fxrs') {
       const k = t.closest('.fm-ci').dataset.c, f = S.fx[k], n = newFx();
-      const ks = t.dataset.w === 'line' ? ['line', 'lineColor', 'lpos', 'lth', 'loff', 'lbh', 'lpx', 'dsz', 'dpx', 'dgap', 'lround', 'lrad', 'open'] : ['mark', 'markColor', 'grad', 'markColor2', 'markColor3', 'g3', 'gp1', 'gp2', 'gline', 'round', 'rad', 'mh', 'mpx', 'mwrap'];
+      const ks = t.dataset.w === 'line' ? ['line', 'lineColor', 'lpos', 'lth', 'loff', 'lbh', 'lpx', 'dsz', 'dpx', 'dgap', 'lround', 'lrad', 'open', 'lgrad', 'lineColor2', 'lineColor3', 'l3', 'lp1', 'lp2', 'lline'] : ['mark', 'markColor', 'grad', 'markColor2', 'markColor3', 'g3', 'gp1', 'gp2', 'gline', 'round', 'rad', 'mh', 'mpx', 'mwrap'];
       ks.forEach(x => f[x] = n[x]); apply(); save(); render();
     }
     else if (a === 'fxcrs') { const r = t.closest('[data-fxk]'); S.fx[r.dataset.fx][FXC[r.dataset.fxk]] = ''; apply(); save(); render(); }
@@ -3475,13 +3524,13 @@
   SR.addEventListener('input', ev => {
     const el = ev.target;
     if (el.dataset && el.dataset.gpos) {   /* 渐变范围滑动条 */
-      const box = el.closest('[data-gsl]'), k = box.dataset.k, mark = box.dataset.gsl === 'mark';
-      const g = mark ? markG(S.fx[k]) : gParse(S.colors[k]), rs = box.querySelectorAll('input[data-gpos]');
+      const box = el.closest('[data-gsl]'), k = box.dataset.k, kind = box.dataset.gsl;
+      const g = kind === 'mark' ? markG(S.fx[k]) : kind === 'line' ? lineG(S.fx[k]) : gParse(S.colors[k]), rs = box.querySelectorAll('input[data-gpos]');
       let a = +rs[0].value, b = rs[1] ? +rs[1].value : null;
       if (b != null) { if (el.dataset.gpos === '1') a = Math.min(a, b - 10); else b = Math.max(b, a + 10); }
       [g.p1, g.p2] = [...gPos(!!g.cm, a, b), null];
       rs[0].value = g.p1; if (rs[1]) rs[1].value = g.p2;
-      if (mark) { S.fx[k].gp1 = g.p1; S.fx[k].gp2 = g.p2; } else S.colors[k] = gBuild(g);
+      if (kind === 'mark') { S.fx[k].gp1 = g.p1; S.fx[k].gp2 = g.p2; } else if (kind === 'line') { S.fx[k].lp1 = g.p1; S.fx[k].lp2 = g.p2; } else S.colors[k] = gBuild(g);
       box.querySelector('.fm-gbar').style.background = gCss(Object.assign({}, g, { dir: 'h' }));
       box.querySelector('.fm-gtx').textContent = gShare(g);
       updPvColor(k); liveApply(el); saveSoon(); return;
@@ -3527,7 +3576,7 @@
       else if (cr.dataset.ballc) { S.ui.ballColor = v; if (v && S.ui.ballFollow) { S.ui.ballFollow = false; const fsw = SR.querySelector('[data-act="ballfollow"]'); if (fsw) fsw.classList.remove('on'); } liveTheme(el); }
       else { S.ui.fc = v; liveTheme(el); }
       { const card = cr.closest('.fm-card'), box = card && card.querySelector('[data-gsl]');
-        if (box) { const k = box.dataset.k, g = box.dataset.gsl === 'mark' ? markG(S.fx[k]) : gParse(S.colors[k]); if (g.c1) box.querySelector('.fm-gbar').style.background = gCss(Object.assign({}, g, { dir: 'h' })); } }
+        if (box) { const k = box.dataset.k, g = box.dataset.gsl === 'mark' ? markG(S.fx[k]) : box.dataset.gsl === 'line' ? lineG(S.fx[k]) : gParse(S.colors[k]); if (g.c1) box.querySelector('.fm-gbar').style.background = gCss(Object.assign({}, g, { dir: 'h' })); } }
       saveSoon(); return;
     }
     if (el.id === 'fm-bgc') {
