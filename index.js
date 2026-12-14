@@ -748,10 +748,13 @@
     if (!g.cm) return st(g.c1, Math.max(0, 2 * a - 100)) + st(g.c2, Math.min(100, 2 * a));
     const m = (a + b) / 2; return st(g.c1, Math.max(0, 2 * a - m)) + st(g.cm, Math.min(m, 2 * a)) + st(g.cm, Math.max(m, 2 * b - 100)) + st(g.c2, Math.min(100, 2 * b - m)); };
   const gSvg = (g, h, body, defs = '') => `url("data:image/svg+xml,${encodeURIComponent(`<svg xmlns='http://www.w3.org/2000/svg' width='100%' height='${h}'><defs><linearGradient id='g' gradientUnits='userSpaceOnUse' x1='0' x2='100%' y1='0' y2='0'>${gStops(g)}</linearGradient>${defs}</defs>${body}</svg>`)}")`;
-  const fxEm = k => { try { const e = doc.querySelector('#chat .mes_text') || doc.body, cs = P.getComputedStyle(e); return (((EF || S).cx[k] || {}).size || parseFloat(cs.fontSize) || 16) + (parseFloat(cs.letterSpacing) || 0); } catch (x) { return 16; } };
+  /* 一个字占多宽（着重点按它排列）：按实际套用该样式的元素来量 */
+  const fxEm = k => { try { const e = doc.querySelector((CEL[k] || []).map(x => '#chat .mes_text ' + x).join(',')) || doc.querySelector('#chat .mes_text') || doc.body, cs = P.getComputedStyle(e), E = EF || S;
+    return ((E.cx[k] || {}).size || (VALS.text || {}).size || parseFloat(cs.fontSize) || 16) + (parseFloat(cs.letterSpacing) || 0); } catch (x) { return 16; } };
   const markG = f => ({ dir: f.grad, c1: f.markColor || FXDEF, cm: f.g3 ? (f.markColor3 || MGD3) : '', c2: f.markColor2 || '#ffffff', p1: f.gp1, p2: f.gp2 });
   const fxTextCol = () => { try { const e = doc.querySelector('#chat .mes_text') || doc.body; const c = P.getComputedStyle(e).color; return /^rgba?\(/.test(c) ? c.replace(/\s+/g, '') : '#808080'; } catch (x) { return '#808080'; } };
-  const fxDecls = (k, f, top, cur) => {
+  const fxDecls = (k, f, top, cur, part) => {
+    /* part：'base' = 不画划线（划线交给内层 <fm-l>）；'line' = 只画划线 */
     const d = [], layers = [], padT = [], padB = [], padX = [];
     const th = f.lth || 1, off = f.loff == null ? 3 : f.loff, col = f.lineColor || (top ? top.c1 : 'currentColor');
     const pos = f.lpos || (k === 'del' ? 'through' : 'under');
@@ -814,7 +817,7 @@
       const tot = gap + D, pad = Math.max(0, tot) + ex, tile = 'calc(1em + var(--fm-ls,0px))';
       let img = `radial-gradient(circle at .5em 50%,${col} ${+(D / 2 - 0.5).toFixed(2)}px,transparent ${+(D / 2).toFixed(2)}px)`;
       let tileW = tile;
-      if (lg) { const em = fxEm(k); img = gSvg(lg, D, `<rect width='100%' height='${D}' fill='url(#g)' mask='url(#m)'/>`, `<pattern id='p' width='${em}' height='${D}' patternUnits='userSpaceOnUse'><circle cx='${em / 2}' cy='${D / 2}' r='${D / 2}' fill='#fff'/></pattern><mask id='m'><rect width='100%' height='${D}' fill='url(#p)'/></mask>`); tileW = '100%'; }
+      if (lg) { const em = fxEm(k), r = Math.max(0.25, D / 2 - 0.25); img = gSvg(lg, D, `<line x1='${em / 2}' x2='100%' y1='${D / 2}' y2='${D / 2}' stroke='url(#g)' stroke-width='${r * 2}' stroke-linecap='round' stroke-dasharray='0.01 ${em - 0.01}'/>`); tileW = '100%'; }
       d.push('text-decoration-line:none', 'border-top:0', 'border-bottom:0');
       if (over) { padT.push(pad + 'px'); extT = pad + 'px'; layers.push({ img, pos: `0 ${ex + Math.max(0, -tot)}px`, size: `${tileW} ${D}px`, rep: 'repeat-x' }); }
       else { padB.push(pad + 'px'); extB = pad + 'px'; layers.push({ img, pos: `0 calc(100% + ${Math.min(0, tot) - ex}px)`, size: `${tileW} ${D}px`, rep: 'repeat-x' }); }
@@ -845,8 +848,10 @@
           { img: vl, pos: `${iX}px ${iY}px`, size: `${th}px ${Hd}`, rep: 'no-repeat' }, { img: vl, pos: `calc(100% - ${iX}px) ${iY}px`, size: `${th}px ${Hd}`, rep: 'no-repeat' });
       }
     }
+    if (part === 'base') { layers.length = 0; padX.length = 0; }
+    if (part === 'line') top = null;
     let mk = null, mkOrg = 'content-box';
-    if (f.mark && f.mark !== 'none') {
+    if (part !== 'line' && f.mark && f.mark !== 'none') {
       const c1 = f.markColor || FXDEF;
       const img = f.grad ? gCss(markG(f)) : `linear-gradient(${c1},${c1})`;
       const fr = { full: 1, half: 0.5, third: 0.34, upper: 0.5 }[f.mark] || 1, low = f.mark === 'half' || f.mark === 'third', pct = +(fr * 100).toFixed(2);
@@ -879,7 +884,7 @@
       { const negL = !isBox && f.line && !['none', 'dotmark'].includes(f.line) && f.lpx != null && f.lpx < 0, negM = f.mark && f.mark !== 'none' && f.mpx != null && f.mpx < 0; const bd = (f.open && isBox) || negL || negM ? 'slice' : 'clone'; d.push(`-webkit-box-decoration-break:${bd}`, `box-decoration-break:${bd}`); }
       if (mk) d.push(`background-origin:${all.map(l => l === mk ? mkOrg : 'padding-box').join(',')}`);
       if (top) { const cl = all.map(l => l.clip || 'border-box').join(','); d.push(`-webkit-background-clip:${cl}`, `background-clip:${cl}`); }
-    } else if (f.mark === 'none') d.push('background:none');
+    } else if (f.mark === 'none' && part !== 'line') d.push('background:none');
     if (isBox && !all.length) { const bd = f.open ? 'slice' : 'clone'; d.push(`-webkit-box-decoration-break:${bd}`, `box-decoration-break:${bd}`); }
     return d;
   };
@@ -901,7 +906,7 @@
   const ovBanner = () => { const e = EF; if (!e || !e.src) return ''; return `<div class="fm-card"><div class="fm-prw"><span class="fm-pl">正在使用${esc(e.src.label)}</span>${e.src.cancel ? `<button class="fm-mini" data-act="${e.src.cancel}">取消</button>` : ''}</div></div>`; };
   let FAMS = {}, VALS = {}, EF = null, GW = {};
   function buildCSS() {
-    GW = {};
+    GW = { l: new Set(), t: new Set() };
     FAMS = {}; VALS = {};
     EF = effState();
     LU = new Map(); LGACT = new Set();
@@ -1075,19 +1080,30 @@
       d.push(...boostDecls(x, thinC));
       const gt = gc.dir ? { img: gCss(gc), c1: gc.c1 } : null;
       const lineFb = (!gc.dir && c0 && colOK(c0) ? c0 : '') || ((() => { const gx = gParse(C.text); return !gx.dir && C.text && colOK(C.text) ? C.text : ''; })());
-      d.push(...fxDecls(k, EF.fx[k], gt, lineFb));
+      const f = EF.fx[k] || {};
+      const lineOwn = !!(f.lgrad && f.line && f.line !== 'none');
+      const tm = gc.dir === 'h' ? (gc.line ? 'line' : 'whole') : '', mm = f.grad === 'h' && f.mark && f.mark !== 'none' ? (f.gline ? 'line' : 'whole') : '';
+      const split = k !== 'blockquote' && !!tm && !!mm && tm !== mm;
+      d.push(...fxDecls(k, f, split ? null : gt, lineFb, lineOwn ? 'base' : ''));
       if (gt) {
         d.push('color:transparent');
         if (!EF.fx[k].lineColor) { d.push(`text-decoration-color:${gc.c1}`); if (/box/.test(EF.fx[k].line || '')) d.push(`border-color:${gc.c1}`); }
       }
-      { const f = EF.fx[k] || {}, markW = f.grad === 'h' && !f.gline && f.mark && f.mark !== 'none';
-        const lineW = f.lgrad && !f.lline && f.line && f.line !== 'none';
-        if ((gWhole(gc) || markW || lineW) && !/box/.test(f.line || '')) d.push('-webkit-box-decoration-break:slice', 'box-decoration-break:slice'); }
+      { const whole = split ? mm === 'whole' : (tm === 'whole' || mm === 'whole');
+        if (whole && (lineOwn || !/box/.test(f.line || ''))) d.push('-webkit-box-decoration-break:slice', 'box-decoration-break:slice'); }
+      /* 内层标签：划线 / 文字各自决定整体还是每行，互不影响 */
+      { const inner = (tag, attr, decls, mode) => {
+          const br = mode === 'line' ? 'clone' : 'slice';
+          css += `${T} ${k === 'blockquote' ? 'blockquote ' : ''}${tag}[${attr}="${k}"]${x2T}{${wrap(decls.concat(`-webkit-box-decoration-break:${br}`, `box-decoration-break:${br}`))}}\n`;
+        };
+        if (lineOwn) { GW.l.add(k); inner('fm-l', 'data-fm-l', fxDecls(k, f, null, gc.dir ? gc.c1 : lineFb, 'line'), f.lline ? 'line' : 'whole'); }
+        if (split) { GW.t.add(k); inner('fm-t', 'data-fm-t', gDecls(gc), tm); }
+      }
       if (k === 'blockquote') {
         GW.ownBq = !!c;
         if (gWhole(gc)) {
           GW.bq = true;
-          const d2 = fxDecls(k, EF.fx[k], null, lineFb);
+          const d2 = fxDecls(k, f, null, lineFb, lineOwn ? 'base' : '');
           if (!d2.some(x => /^background(-image)?:/.test(x))) d2.push('background-image:none');
           css += `${T} blockquote [data-fm-gwp="blockquote"]${x2T}{${wrap(d2.concat('color:transparent'))}}\n`;
           css += `${T} blockquote fm-g[data-fm-gw="blockquote"]${x2T}{${wrap(gDecls(gc).concat('-webkit-box-decoration-break:slice', 'box-decoration-break:slice'))}}\n`;
@@ -1834,13 +1850,41 @@
       } catch (e) {}
     });
   };
-  const gwClr = () => doc.querySelectorAll('[data-fm-gwp]').forEach(gwUnwrap);
+  /* 样式元素（对话 / 斜体…）里的内层：<fm-l> 画划线，<fm-t> 画文字渐变 */
+  const fxSlot = (el, tag, attr, k) => {
+    let w = [...el.children].find(c => c.tagName === tag.toUpperCase());
+    if (!k) { if (w) { while (w.firstChild) el.insertBefore(w.firstChild, w); w.remove(); } return null; }
+    if (!w) { w = doc.createElement(tag); while (el.firstChild) w.appendChild(el.firstChild); el.appendChild(w); }
+    else if (el.childNodes.length > 1) { const first = w.firstChild; while (el.firstChild !== w) w.insertBefore(el.firstChild, first); while (w.nextSibling) w.appendChild(w.nextSibling); }
+    if (w.getAttribute(attr) !== k) w.setAttribute(attr, k);
+    return w;
+  };
+  const fxWrap = mt => {
+    for (const k of new Set([...GW.l, ...GW.t])) {
+      const sel = k === 'blockquote' ? 'blockquote p, blockquote li' : CEL[k].join(',');
+      mt.querySelectorAll(sel).forEach(el => {
+        try {
+          if (!el.firstChild || el.closest(dcSkip) || el.closest(SBS)) return;
+          let host = el;
+          if (k === 'blockquote') host = gwInner(el) || el;
+          if (GW.l.has(k)) host = fxSlot(host, 'fm-l', 'data-fm-l', k);
+          if (GW.t.has(k)) fxSlot(host, 'fm-t', 'data-fm-t', k);
+        } catch (e) {}
+      });
+    }
+  };
+  const fxUnwrap = (root, all) => root.querySelectorAll('fm-l,fm-t').forEach(w => {
+    const k = w.getAttribute(w.tagName === 'FM-L' ? 'data-fm-l' : 'data-fm-t');
+    if (!all && (w.tagName === 'FM-L' ? GW.l : GW.t).has(k)) return;
+    while (w.firstChild) w.parentNode.insertBefore(w.firstChild, w); w.remove();
+  });
+  const gwClr = () => { fxUnwrap(doc, true); doc.querySelectorAll('[data-fm-gwp]').forEach(gwUnwrap); };
   function gwFix(roots) {
-    if (!(S.enabled && (GW.text || GW.bq))) { if (gwOn) { gwClr(); gwOn = false; } return; }
+    if (!(S.enabled && GW.l && (GW.text || GW.bq || GW.l.size || GW.t.size))) { if (gwOn) { gwClr(); gwOn = false; } return; }
     const full = !gwOn || !roots, set = new Set(); gwOn = true;
     if (full) doc.querySelectorAll('#chat .mes_text').forEach(m => set.add(m));
     else roots.forEach(r => { try { const m = r.closest && r.closest('.mes_text'); if (m) set.add(m); if (r.querySelectorAll) r.querySelectorAll('.mes_text').forEach(x => set.add(x)); } catch (e) {} });
-    set.forEach(gwMark);
+    set.forEach(m => { if (full) fxUnwrap(m, false); gwMark(m); fxWrap(m); });
   }
   function runIn() {
     inT = 0;
@@ -2432,10 +2476,10 @@
         + (fr ? fxNum(k, 'lbh', '框上下高度', '0px', f.lbh) : '')
         + (rng ? fxNum(k, 'lpx', fr ? '框左右宽度' : '线条宽度', fr ? '2px' : '0px', f.lpx) : '')
         + fxT('线条颜色样式') + chips([['', '纯色'], ['1', '渐变']], 'lgrad', f.lgrad ? '1' : '')
-        + (f.lgrad ? fxT('颜色数量') + chips([['', '双色'], ['1', '三色']], 'l3', f.l3 ? '1' : '') + (fr ? '' : fxT('渐变方式') + chips([['', '整体渐变'], ['1', '每行渐变']], 'lline', f.lline ? '1' : '')) : '')
+        + (f.lgrad ? fxT('颜色数量') + chips([['', '双色'], ['1', '三色']], 'l3', f.l3 ? '1' : '') + fxT('渐变方式') + chips([['', '整体渐变'], ['1', '每行渐变']], 'lline', f.lline ? '1' : '') : '')
         + fxCol(k, 'line', f.lgrad ? '渐变起点色' : '线条颜色', f.lineColor, '跟随文字')
         + (f.lgrad && f.l3 ? fxCol(k, 'line3', '渐变中间色', f.lineColor3, '默认灰', GD3) : '') + (f.lgrad ? fxCol(k, 'line2', '渐变终点色', f.lineColor2, '默认浅灰', GD2) + gSlider('line', k, lineG(f)) : '')
-        + (fr ? fxT('边角') + chips(FXR, 'lround', f.lround) + (f.lround === 'rd' ? fxNum(k, 'lrad', '圆角大小', '6px', f.lrad) : '') + `<div class="fm-prw"><span class="fm-pl">全闭合</span>${swH('lopen', !f.open)}</div>` : '')) + `</div>`;
+        + (fr ? fxT('边角') + chips(FXR, 'lround', f.lround) + (f.lround === 'rd' ? fxNum(k, 'lrad', '圆角大小', '6px', f.lrad) : '') + (f.lgrad ? '' : `<div class="fm-prw"><span class="fm-pl">全闭合</span>${swH('lopen', !f.open)}</div>`) : '')) + `</div>`;
     const c2 = `<div class="fm-card" style="margin-top:.5em">` + fxLab('涂色', 'mark') + chips(FXM, 'mark', f.mark)
       + fxDim(mo, fxT('样式') + chips(FXG, 'grad', f.grad)
         + (f.grad ? fxT('颜色数量') + chips([['', '双色'], ['1', '三色']], 'g3', f.g3 ? '1' : '') : '')
