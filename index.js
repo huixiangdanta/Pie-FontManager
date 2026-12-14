@@ -12,17 +12,35 @@
   /* 空闲时再干活：不抢渲染帧（不支持 requestIdleCallback 的浏览器退化为短延时） */
   const idle = fn => { try { if (P.requestIdleCallback) return P.requestIdleCallback(fn, { timeout: 1500 }); } catch (x) {} return P.setTimeout(fn, 120); };
   const isHex6 = v => /^#[0-9a-f]{6}$/i.test(v || '');
-  /* 渐变文字颜色：直接存成 linear-gradient(90deg|180deg,起点色,终点色) 字符串，放在原来的颜色字段里 */
-  const GTOK = '((?:[^,()]|\\([^)]*\\))+?)';
-  const GRE = new RegExp('^linear-gradient\\((90|180)deg,\\s*' + GTOK + '\\s*,\\s*' + GTOK + '\\s*\\)$', 'i');
-  const gParse = v => { const m = GRE.exec(String(v || '').trim()); return m ? { dir: m[1] === '180' ? 'v' : 'h', c1: m[2], c2: m[3] } : { dir: '', c1: v || '', c2: '' }; };
-  const gBuild = (dir, c1, c2) => `linear-gradient(${dir === 'v' ? 180 : 90}deg,${c1},${c2})`;
-  const gDecls = g => ['color:transparent', `background-image:${gBuild(g.dir, g.c1, g.c2)}`, '-webkit-background-clip:text', 'background-clip:text', '-webkit-box-decoration-break:clone', 'box-decoration-break:clone'];
-  const GD1 = '#000000', GD2 = '#d3d3d3';
+  /* 渐变文字颜色：直接存成 linear-gradient(...) 字符串，放在原来的颜色字段里。
+     双色：c1,分界%,c2；三色：c1,分界1%,中间色 峰值%,分界2%,c2；末尾带 GLINE 注释 = 每行渐变（不带 = 整体渐变） */
+  const GLINE = '/*line*/';
+  const gSplit = s => { const out = []; let n = 0, cur = ''; for (const ch of s) { if (ch === '(') n++; else if (ch === ')') n--; if (ch === ',' && !n) { out.push(cur.trim()); cur = ''; } else cur += ch; } out.push(cur.trim()); return out; };
+  /* 分界点：双色返回 [a]，三色返回 [a, b]，并保证顺序和最小间距 */
+  const gPos = (three, p1, p2) => { if (!three) return [clamp(Math.round(p1 ?? 50), 5, 95)]; const a = clamp(Math.round(p1 ?? 33), 5, 85); return [a, clamp(Math.round(p2 ?? 67), a + 10, 95)]; };
+  const gParse = v => {
+    let str = String(v || '').trim(); const line = str.endsWith(GLINE); if (line) str = str.slice(0, -GLINE.length).trim();
+    const none = { dir: '', c1: v || '', cm: '', c2: '', p1: null, p2: null, line: false };
+    const m = /^linear-gradient\((90|180)deg,(.*)\)$/i.exec(str); if (!m) return none;
+    const parts = gSplit(m[2]), isP = x => /^-?[\d.]+%$/.test(x), cols = parts.filter(x => !isP(x)), h = parts.filter(isP).map(parseFloat);
+    if (cols.length < 2 || cols.length > 3) return none;
+    const three = cols.length === 3;
+    return { dir: m[1] === '180' ? 'v' : 'h', c1: cols[0], cm: three ? cols[1].replace(/\s+[\d.]+%$/, '') : '', c2: cols[cols.length - 1], p1: h[0] ?? null, p2: h[1] ?? null, line };
+  };
+  const gCss = g => {
+    const deg = g.dir === 'v' ? 180 : 90, [a, b] = gPos(!!g.cm, g.p1, g.p2);
+    if (g.cm) return `linear-gradient(${deg}deg,${g.c1},${a}%,${g.cm} ${(a + b) / 2}%,${b}%,${g.c2})`;
+    return `linear-gradient(${deg}deg,${g.c1},${a === 50 ? '' : a + '%,'}${g.c2})`;
+  };
+  const gBuild = g => gCss(g) + (g.line ? GLINE : '');
+  /* 整体渐变：只对横向有区别（竖向渐变按整个段落从上到下） */
+  const gWhole = g => g.dir === 'h' && !g.line;
+  const gDecls = g => ['color:transparent', `background-image:${gCss(g)}`, '-webkit-background-clip:text', 'background-clip:text', '-webkit-box-decoration-break:clone', 'box-decoration-break:clone'];
+  const GD1 = '#000000', GD2 = '#d3d3d3', GD3 = '#808080', MGD3 = '#f0f0f0';
   /* 小剧场「文字颜色自动适应背景」：浅底用深字（d），深底用浅字（l） */
   const THC = { d: '#1f1f1f', l: '#f4f4f4' };
   const gPvO = v => { const g = gParse(v); return `color:${g.dir ? g.c1 : (v || 'inherit')}`; };
-  const gPv = v => { const g = gParse(v); return g.dir ? `color:transparent;background-image:${gBuild(g.dir, g.c1, g.c2)};-webkit-background-clip:text;background-clip:text` : `color:${v || 'inherit'}`; };
+  const gPv = v => { const g = gParse(v); return g.dir ? `color:transparent;background-image:${gCss(g)};-webkit-background-clip:text;background-clip:text` : `color:${v || 'inherit'}`; };
 
   /* ========== SVG 图标 ========== */
   const I = d => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
@@ -69,7 +87,7 @@
   const STYLE_ITEMS = CITEMS.filter(c => c[0] !== 'text');
   const STYLE_KEYS = STYLE_ITEMS.map(c => c[0]);
   const newGroup = () => ({ family: '', size: null, lineHeight: null, para: null, ls: null, pad: null, weight: null, bold: false, thin: false, sys: false, sbar: false, numSys: true, sbSize: null, sbWeight: null, sbFamily: '', sbSys: false, sbColor: '', sbScale: null, sbShrink: null, sbBold: false, sbThin: false, bars: false, lang: {} });
-  const newFx = () => ({ line: '', lineColor: '', lpos: '', lth: null, loff: null, lbh: null, lpx: null, dsz: '', dpx: null, dgap: null, lround: '', lrad: null, mark: '', markColor: '', grad: '', markColor2: '', round: '', rad: null, mh: null, mpx: null, mwrap: false, open: false });
+  const newFx = () => ({ line: '', lineColor: '', lpos: '', lth: null, loff: null, lbh: null, lpx: null, dsz: '', dpx: null, dgap: null, lround: '', lrad: null, mark: '', markColor: '', grad: '', markColor2: '', markColor3: '', g3: false, gp1: null, gp2: null, gline: false, round: '', rad: null, mh: null, mpx: null, mwrap: false, open: false });
   const newCx = () => ({ family: '', size: null, weight: null, bold: false, thin: false });
   const newFmt = () => ({ on: { user: true, char: true }, user: {}, char: {}, mode: '', indent: null, size: null, lines: null, weight: null, italic: false, color: '', family: '' });
   const newTh = () => ({ family: '', color: '', bg: '', auto: false, size: null, weight: null, sel: '', sys: false });
@@ -273,8 +291,8 @@
       const f = s.fx[k], pick = (v, arr) => arr.includes(v) ? v : '', num = v => (typeof v === 'number' && isFinite(v)) ? v : null;
       f.line = pick(f.line, ['', 'none', 'solid', 'double', 'wavy', 'dashed', 'ddash', 'dotted', 'ddot', 'dotmark', 'box', 'dbox']); f.lround = pick(f.lround, ['', 'sq', 'rd']); f.dsz = pick(f.dsz, ['', 's', 'l']); f.lrad = num(f.lrad); f.lpos = pick(f.lpos, ['', 'under', 'over', 'through', 'both']);
       f.mark = pick(f.mark, ['', 'none', 'full', 'half', 'third', 'upper']); f.grad = pick(f.grad, ['', 'h', 'v']); f.round = pick(f.round, ['', 'sq', 'rd']);
-      f.lth = num(f.lth); f.loff = num(f.loff); f.lbh = num(f.lbh); f.dpx = num(f.dpx); f.dgap = num(f.dgap); f.lpx = num(f.lpx); f.mh = num(f.mh); f.mpx = num(f.mpx); f.rad = num(f.rad); f.mwrap = !!f.mwrap; f.open = !!f.open;
-      for (const c of ['lineColor', 'markColor', 'markColor2']) if (typeof f[c] !== 'string') f[c] = '';
+      f.lth = num(f.lth); f.loff = num(f.loff); f.lbh = num(f.lbh); f.dpx = num(f.dpx); f.dgap = num(f.dgap); f.lpx = num(f.lpx); f.mh = num(f.mh); f.mpx = num(f.mpx); f.rad = num(f.rad); f.mwrap = !!f.mwrap; f.g3 = !!f.g3; f.gline = !!f.gline; f.gp1 = num(f.gp1); f.gp2 = num(f.gp2); f.open = !!f.open;
+      for (const c of ['lineColor', 'markColor', 'markColor2', 'markColor3']) if (typeof f[c] !== 'string') f[c] = '';
     }
     for (const k of CKEYS) { s.cx[k].family = fixVal(s.cx[k].family); s.cx[k].bold = !!s.cx[k].bold; s.cx[k].thin = !!s.cx[k].thin && !s.cx[k].bold; }
     for (const k of GROUPS) { const L = s.g[k].lang, o2 = {}; if (L && typeof L === 'object') for (const l of LKEYS) if (typeof L[l] === 'string' && /^[pf]:/.test(L[l])) o2[l] = L[l]; s.g[k].lang = o2; }
@@ -723,7 +741,8 @@
   /* 状态栏自选字体 / 颜色：填了才单独生效，不填就保持原样 */
   const sbFamOf = k => { const x = (EF || S).g[k] || {}, f = resolveFamily(x.sbSys ? SYSV : x.sbFamily), l = gStack((VALS[k] || {}).lang); return f && l ? l + ',' + f : f; };
   const colOK = c => { try { return !!c && P.CSS.supports('color', c); } catch (e) { return false; } };
-  const FXC = { line: 'lineColor', mark: 'markColor', mark2: 'markColor2' };
+  const FXC = { line: 'lineColor', mark: 'markColor', mark2: 'markColor2', mark3: 'markColor3' };
+  const markG = f => ({ dir: f.grad, c1: f.markColor || FXDEF, cm: f.g3 ? (f.markColor3 || MGD3) : '', c2: f.markColor2 || '#ffffff', p1: f.gp1, p2: f.gp2 });
   const fxTextCol = () => { try { const e = doc.querySelector('#chat .mes_text') || doc.body; const c = P.getComputedStyle(e).color; return /^rgba?\(/.test(c) ? c.replace(/\s+/g, '') : '#808080'; } catch (x) { return '#808080'; } };
   const fxDecls = (k, f, top, cur) => {
     const d = [], layers = [], padT = [], padB = [], padX = [];
@@ -805,8 +824,8 @@
     }
     let mk = null, mkOrg = 'content-box';
     if (f.mark && f.mark !== 'none') {
-      const c1 = f.markColor || FXDEF, c2 = f.markColor2 || '#ffffff';
-      const img = f.grad ? `linear-gradient(${f.grad === 'v' ? '180deg' : '90deg'},${c1},${c2})` : `linear-gradient(${c1},${c1})`;
+      const c1 = f.markColor || FXDEF;
+      const img = f.grad ? gCss(markG(f)) : `linear-gradient(${c1},${c1})`;
       const fr = { full: 1, half: 0.5, third: 0.34, upper: 0.5 }[f.mark] || 1, low = f.mark === 'half' || f.mark === 'third', pct = +(fr * 100).toFixed(2);
       /* 包裹划线：涂色一直延伸到划线所在的空间 */
       if (f.mwrap && native && f.line !== 'none' && !thru) { const sp = `max(0px,calc(${off + th}px - .2em))`; if (over) { padT.push(sp); extT = sp; } else { padB.push(sp); extB = sp; } }
@@ -857,8 +876,9 @@
     return { g, cx, colors: Object.assign(Object.fromEntries(CKEYS.map(k => [k, ''])), d.colors), fx, eye: !!d.eye, src: { label: lab, cancel } };
   }
   const ovBanner = () => { const e = EF; if (!e || !e.src) return ''; return `<div class="fm-card"><div class="fm-prw"><span class="fm-pl">正在使用${esc(e.src.label)}</span>${e.src.cancel ? `<button class="fm-mini" data-act="${e.src.cancel}">取消</button>` : ''}</div></div>`; };
-  let FAMS = {}, VALS = {}, EF = null;
+  let FAMS = {}, VALS = {}, EF = null, GW = {};
   function buildCSS() {
+    GW = {};
     FAMS = {}; VALS = {};
     EF = effState();
     LU = new Map(); LGACT = new Set();
@@ -919,7 +939,7 @@
       /* 行内元素（对话 / 斜体 / 粗体等）用了渐变色时，不能再给 ::first-line 写规则：
          Chromium 内核浏览器里只要段落有 ::first-line 样式，行内元素 background-clip:text 的渐变在「第一行」就画不出来，
          文字又是透明的，结果第一行整个消失。所以这种情况下只处理 ::before / ::after / ::first-letter */
-      const gInl = CKEYS.some(k => k !== 'text' && gParse((EF.colors || {})[k]).dir);
+      const gInl = CKEYS.some(k => { const x = gParse((EF.colors || {})[k]); return k === 'text' ? gWhole(x) : !!x.dir; });
       /* 弹窗提示左侧的图案常是美化用 ::before 画的图标字，全局字体不能盖掉它的字体和粗细 */
       if (pd.length) css += pse(base, o.famDesc ? xb + ':not(.toast)' : xb, wrap(pd), o.famDesc ? ['::before', '::after'] : (gInl ? ['::before', '::after', '::first-letter'] : null));
       if (g.para != null) css += `${base} p${xb}{margin-top:0!important;margin-bottom:${g.para}px!important}\n`;
@@ -1006,7 +1026,16 @@
     const nsb = G.text.sbar ? '' : NOSB, xbT = XB + nsb, x2T = X2 + nsb;
     if (C.text) {
       const gt = gParse(C.text);
-      if (gt.dir) css += `${T}${x2T},${T} :where(p,li,a)${x2T}{${wrap(gDecls(gt))}}\n`;
+      if (gt.dir) {
+        css += `${T}${x2T},${T} :where(p,li,a)${x2T}{${wrap(gDecls(gt))}}\n`;
+        if (gWhole(gt)) {
+          /* 整体渐变：段落内容套一层行内 <fm-g>，渐变按阅读顺序从第一个字铺到最后一个字 */
+          GW.text = true;
+          css += `${T} [data-fm-gwp="text"]${x2T}{background-image:none!important}\n`;
+          css += `${T} fm-g[data-fm-gw="text"]${x2T}{${wrap(gDecls(gt).concat('-webkit-box-decoration-break:slice', 'box-decoration-break:slice'))}}\n`;
+          css += `${T} fm-g[data-fm-gw="text"] a${x2T}{color:transparent!important;background-image:none!important}\n`;
+        }
+      }
       else css += `${T}${x2T},${T} :where(p,span,li,div,a)${x2T}{color:${C.text}!important;-webkit-text-fill-color:currentcolor!important;text-shadow:none!important}\n`;
     }
     for (const k of CKEYS) {
@@ -1021,11 +1050,24 @@
       if (x.size != null) d.push(`font-size:${x.size}px`);
       if (x.weight != null) d.push(...weightDecls(x.weight));
       d.push(...boostDecls(x, thinC));
-      const gt = gc.dir ? { img: gBuild(gc.dir, gc.c1, gc.c2), c1: gc.c1 } : null;
-      d.push(...fxDecls(k, EF.fx[k], gt, (!gc.dir && c0 && colOK(c0) ? c0 : '') || ((() => { const gx = gParse(C.text); return !gx.dir && C.text && colOK(C.text) ? C.text : ''; })())));
+      const gt = gc.dir ? { img: gCss(gc), c1: gc.c1 } : null;
+      const lineFb = (!gc.dir && c0 && colOK(c0) ? c0 : '') || ((() => { const gx = gParse(C.text); return !gx.dir && C.text && colOK(C.text) ? C.text : ''; })());
+      d.push(...fxDecls(k, EF.fx[k], gt, lineFb));
       if (gt) {
         d.push('color:transparent');
         if (!EF.fx[k].lineColor) { d.push(`text-decoration-color:${gc.c1}`); if (/box/.test(EF.fx[k].line || '')) d.push(`border-color:${gc.c1}`); }
+      }
+      { const f = EF.fx[k] || {}, markW = f.grad === 'h' && !f.gline && f.mark && f.mark !== 'none';
+        if ((gWhole(gc) || markW) && !/box/.test(f.line || '')) d.push('-webkit-box-decoration-break:slice', 'box-decoration-break:slice'); }
+      if (k === 'blockquote') {
+        GW.ownBq = !!c;
+        if (gWhole(gc)) {
+          GW.bq = true;
+          const d2 = fxDecls(k, EF.fx[k], null, lineFb);
+          if (!d2.some(x => /^background(-image)?:/.test(x))) d2.push('background-image:none');
+          css += `${T} blockquote [data-fm-gwp="blockquote"]${x2T}{${wrap(d2.concat('color:transparent'))}}\n`;
+          css += `${T} blockquote fm-g[data-fm-gw="blockquote"]${x2T}{${wrap(gDecls(gc).concat('-webkit-box-decoration-break:slice', 'box-decoration-break:slice'))}}\n`;
+        }
       }
       if (!d.length) continue;
       const sels = CEL[k].map(e => `${T} ${e}${xbT}`);
@@ -1045,6 +1087,8 @@
           const cap = ['float:left', `font-size:var(--fm-dcs,${c.size ?? 3}em)`, 'line-height:var(--fm-dch,1)', 'margin:var(--fm-dct,0) .1em var(--fm-dcb,0) 0', 'padding:0', 'text-indent:0', 'letter-spacing:0', 'vertical-align:top'], ff = resolveFamily(c.family);
           if (c.weight != null) cap.push(...weightDecls(c.weight));
           if (c.italic) cap.push('font-style:italic');
+          /* 整体渐变下首字是浮动块，吃不到渐变：没单独设颜色时用起点色，避免首字变透明 */
+          { const tg = gParse((EF.colors || {}).text); if (!colOK(c.color) && gWhole(tg)) cap.push(`color:${tg.c1}`, '-webkit-text-fill-color:currentcolor'); }
           if (colOK(c.color)) cap.push(`color:${c.color}`, '-webkit-text-fill-color:currentcolor');
           if (ff) cap.push(`font-family:${ff}`);
           const capSel = `${R} #chat .mes${r === 'user' ? '[is_user="true"]' : ':not([is_user="true"])'} .mes_text ${'[data-fm-dc]'.repeat(4)}${X}${nsb}`;
@@ -1286,7 +1330,7 @@
       if (styleEl.textContent !== plain) styleEl.textContent = plain;
       topEl.textContent = top;
     }
-    dcGen++; try { dcFix(); } catch (e) {} try { noinFix(); } catch (e) {} try { barFix(); } catch (e) {}
+    dcGen++; try { gwFix(); } catch (e) {} try { dcFix(); } catch (e) {} try { noinFix(); } catch (e) {} try { barFix(); } catch (e) {}
     try { inSoon(); } catch (e) {}
   }
   let applyT = 0;
@@ -1662,6 +1706,7 @@
         let box = c.display !== 'block' || c.backgroundImage !== 'none' || !/^(transparent|rgba\(.*,\s*0\))$/.test(c.backgroundColor);
         /* 沿着开头一层层往里找，直到碰到文字 */
         for (let n = p.firstChild; n && !box;) {
+          if (n.nodeName === 'FM-G') { n = n.firstChild; continue; }
           if (n.nodeType === 8 || (n.nodeType === 3 && !n.nodeValue.trim())) { n = n.nextSibling; continue; }
           if (n.nodeType !== 1) break;
           if (isBox(n)) box = true; else n = n.firstChild;
@@ -1720,6 +1765,41 @@
     else roots.forEach(r => { try { const m = r.closest && r.closest('.mes_text'); if (m) set.add(m); if (r.querySelectorAll) r.querySelectorAll('.mes_text').forEach(x => set.add(x)); } catch (e) {} });
     set.forEach(dcWrap);
   }
+  /* 整体渐变的包裹层 <fm-g>：只包正文里的段落 / 列表项 */
+  let gwOn = false;
+  const gwInner = el => [...el.children].find(c => c.tagName === 'FM-G');
+  const gwUnwrap = el => { const w = gwInner(el); if (w) { while (w.firstChild) el.insertBefore(w.firstChild, w); w.remove(); } el.removeAttribute('data-fm-gwp'); };
+  const gwKind = el => {
+    if (el.closest(dcSkip) || el.closest(SBS)) return '';
+    if (el.querySelector(':scope > :is(div,table,pre,ul,ol,p,blockquote,details,section,iframe,hr,h1,h2,h3,h4,h5,h6), :scope > fm-g > :is(div,table,pre,ul,ol,p,blockquote,details,section,iframe,hr)')) return '';
+    if (GW.ownBq && el.closest('blockquote')) return GW.bq ? 'blockquote' : '';
+    return GW.text ? 'text' : '';
+  };
+  const gwMark = mt => {
+    mt.querySelectorAll('p,li').forEach(el => {
+      try {
+        const kind = gwKind(el);
+        if (!kind || !el.firstChild) { if (el.hasAttribute('data-fm-gwp')) gwUnwrap(el); return; }
+        let w = gwInner(el);
+        if (!w) { w = doc.createElement('fm-g'); while (el.firstChild) w.appendChild(el.firstChild); el.appendChild(w); }
+        else if (el.childNodes.length > 1) {   /* 流式输出时新追加的内容也收进来 */
+          const first = w.firstChild;
+          while (el.firstChild !== w) w.insertBefore(el.firstChild, first);
+          while (w.nextSibling) w.appendChild(w.nextSibling);
+        }
+        if (w.getAttribute('data-fm-gw') !== kind) w.setAttribute('data-fm-gw', kind);
+        if (el.getAttribute('data-fm-gwp') !== kind) el.setAttribute('data-fm-gwp', kind);
+      } catch (e) {}
+    });
+  };
+  const gwClr = () => doc.querySelectorAll('[data-fm-gwp]').forEach(gwUnwrap);
+  function gwFix(roots) {
+    if (!(S.enabled && (GW.text || GW.bq))) { if (gwOn) { gwClr(); gwOn = false; } return; }
+    const full = !gwOn || !roots, set = new Set(); gwOn = true;
+    if (full) doc.querySelectorAll('#chat .mes_text').forEach(m => set.add(m));
+    else roots.forEach(r => { try { const m = r.closest && r.closest('.mes_text'); if (m) set.add(m); if (r.querySelectorAll) r.querySelectorAll('.mes_text').forEach(x => set.add(x)); } catch (e) {} });
+    set.forEach(gwMark);
+  }
   function runIn() {
     inT = 0;
     if (dead) return;
@@ -1729,7 +1809,7 @@
     fullNext = false; inRoots.clear();
     if (full) lastFull = Date.now();
     const t0 = P.performance.now();
-    try { inlineFix(roots); } catch (x) {} try { dcFix(roots); } catch (x) {} try { noinFix(roots); } catch (x) {} try { barFix(roots); } catch (x) {} try { lgFix(); } catch (x) {}
+    try { inlineFix(roots); } catch (x) {} try { gwFix(roots); } catch (x) {} try { dcFix(roots); } catch (x) {} try { noinFix(roots); } catch (x) {} try { barFix(roots); } catch (x) {} try { lgFix(); } catch (x) {}
     if (full) { try { markAll(true); } catch (x) {} }
     /* 需要读「原本样式」的几项放在一起，只关一次样式表 */
     offHold = true;
@@ -2274,7 +2354,7 @@
     return folded ? h : h + FLANGS.map(l => selRow(`data-l="${l[0]}" data-lg="${key}"`, lg[l[0]] || '', false, l[1])).join('');
   }
 
-  const fxPvRaw = (k, v) => { const g = gParse(v), t = g.dir ? { img: gBuild(g.dir, g.c1, g.c2), c1: g.c1 } : null; const d = fxDecls(k, S.fx[k], t, g.dir ? g.c1 : (v || '')); if (t) { d.push('color:transparent'); if (!S.fx[k].lineColor) d.push(`text-decoration-color:${g.c1}`); } return d.join(';'); };
+  const fxPvRaw = (k, v) => { const g = gParse(v), t = g.dir ? { img: gCss(g), c1: g.c1 } : null; const d = fxDecls(k, S.fx[k], t, g.dir ? g.c1 : (v || '')); if (t) { d.push('color:transparent'); if (!S.fx[k].lineColor) d.push(`text-decoration-color:${g.c1}`); } return d.join(';'); };
   const fxPv = (k, v) => esc(fxPvRaw(k, v));
   function updPvColor(k) {
     const pv = SR.querySelector(`[data-c="${k}"] .pv`); if (!pv) return;
@@ -2293,6 +2373,9 @@
   const fxDim = (on, h) => on ? h : `<div class="fm-dim">${h}</div>`;
   const fxLab = (t, w) => `<div class="fm-prw"><span class="fm-pl">${t}</span><button class="fm-ib sm" data-act="fxrs" data-w="${w}">${IC.reset}</button></div>`;
   const fxT = t => `<div class="fm-prw"><span class="fm-pl">${t}</span></div>`;
+  const gShare = g => { const [a, b] = gPos(!!g.cm, g.p1, g.p2); return g.cm ? `起点 ${a}% · 中间 ${b - a}% · 终点 ${100 - b}%` : `起点 ${a}% · 终点 ${100 - a}%`; };
+  const gRange = (n, v, lb) => `<input type="range" min="5" max="95" step="1" data-gpos="${n}" value="${v}" aria-label="${lb}" style="display:block;width:100%;margin:.6em 0 0;accent-color:var(--fg);touch-action:pan-y">`;
+  const gSlider = (kind, k, g) => { const pos = gPos(!!g.cm, g.p1, g.p2); return `<div data-gsl="${kind}" data-k="${k}" style="padding:.5em 0;border-top:1px solid var(--line)"><div class="fm-pl">渐变范围</div><div class="fm-gbar" style="height:14px;border-radius:7px;margin-top:.5em;background:${esc(gCss(Object.assign({}, g, { dir: 'h' })))}"></div>${gRange(1, pos[0], '第一个分界点')}${g.cm ? gRange(2, pos[1], '第二个分界点') : ''}<div class="fm-gtx" style="margin-top:.4em;color:var(--sub)">${gShare(g)}</div></div>`; };
   const fxBlock = (k, f) => {
     const lo = f.line && f.line !== 'none', mo = f.mark && f.mark !== 'none', fr = f.line === 'box' || f.line === 'dbox', dm = f.line === 'dotmark';
     const rng = ['solid', 'double', 'wavy', 'dashed', 'dotted', 'ddash', 'ddot', 'box', 'dbox'].includes(f.line);
@@ -2305,7 +2388,10 @@
         + fxCol(k, 'line', '线条颜色', f.lineColor, '跟随文字')
         + (fr ? fxT('边角') + chips(FXR, 'lround', f.lround) + (f.lround === 'rd' ? fxNum(k, 'lrad', '圆角大小', '6px', f.lrad) : '') + `<div class="fm-prw"><span class="fm-pl">全闭合</span>${swH('lopen', !f.open)}</div>` : '')) + `</div>`;
     const c2 = `<div class="fm-card" style="margin-top:.5em">` + fxLab('涂色', 'mark') + chips(FXM, 'mark', f.mark)
-      + fxDim(mo, fxT('样式') + chips(FXG, 'grad', f.grad) + fxCol(k, 'mark', f.grad ? '渐变起点色' : '涂色颜色', f.markColor, '默认灰', FXDEF) + (f.grad ? fxCol(k, 'mark2', '渐变终点色', f.markColor2, '默认白', '#ffffff') : '')
+      + fxDim(mo, fxT('样式') + chips(FXG, 'grad', f.grad)
+        + (f.grad ? fxT('颜色数量') + chips([['', '双色'], ['1', '三色']], 'g3', f.g3 ? '1' : '') : '')
+        + (f.grad === 'h' ? fxT('渐变方式') + chips([['', '整体渐变'], ['1', '每行渐变']], 'gline', f.gline ? '1' : '') : '')
+        + fxCol(k, 'mark', f.grad ? '渐变起点色' : '涂色颜色', f.markColor, '默认灰', FXDEF) + (f.grad && f.g3 ? fxCol(k, 'mark3', '渐变中间色', f.markColor3, '默认浅灰', MGD3) : '') + (f.grad ? fxCol(k, 'mark2', '渐变终点色', f.markColor2, '默认白', '#ffffff') + gSlider('mark', k, markG(f)) : '')
         + fxNum(k, 'mh', '涂抹高度', '0px', f.mh) + fxNum(k, 'mpx', '涂抹宽度', '0px', f.mpx) + `<div class="fm-prw"><span class="fm-pl">包裹划线</span>${swH('mwrap', f.mwrap)}</div>` + fxT('边角') + chips(FXR, 'round', f.round) + (f.round === 'rd' ? fxNum(k, 'rad', '圆角大小', '6px', f.rad) : '')) + `</div>`;
     return c1 + c2;
   };
@@ -2313,7 +2399,19 @@
   const mainCtl = v => { const g = gParse(v); return g.dir ? phCtl(g.c1 === GD1 ? '' : g.c1, GD1) : colorCtl(v); };
   const rcBtn = `<button class="fm-ib sm" data-act="ccrs" title="重置颜色">${IC.close}</button>`;
   const GCH = [['', '纯色'], ['h', '横向渐变'], ['v', '竖向渐变']];
-  const gradBlock = (k, v) => { const g = gParse(v); return `<div class="fm-card" style="margin-top:.5em"><div class="fm-prw"><span class="fm-pl">颜色样式</span></div><div class="fm-lgs" style="padding:.2em 0 .6em">${GCH.map(([d, n]) => `<span class="fm-lg ${g.dir === d ? 'on' : ''}" data-act="cgset" data-k="${k}" data-v="${d}">${n}</span>`).join('')}</div>${g.dir ? `<div class="fm-prw" data-gc2="${k}"><span class="fm-pl">渐变终点色</span>${phCtl(g.c2 === GD2 ? '' : g.c2, GD2)}</div>` : ''}</div>`; };
+  const gradBlock = (k, v) => {
+    const g = gParse(v);
+    const opt = (f, cur, arr) => `<div class="fm-lgs" style="padding:.2em 0 .6em">${arr.map(([x, n]) => `<span class="fm-lg ${cur === x ? 'on' : ''}" data-act="${f === 'dir' ? 'cgset' : 'gset'}" data-k="${k}" data-f="${f}" data-v="${x}">${n}</span>`).join('')}</div>`;
+    const lab = t => `<div class="fm-prw"><span class="fm-pl">${t}</span></div>`;
+    let h = lab('颜色样式') + opt('dir', g.dir, GCH);
+    if (g.dir) {
+      h += lab('颜色数量') + opt('n', g.cm ? '3' : '2', [['2', '双色'], ['3', '三色']]);
+      if (g.dir === 'h') h += lab('渐变方式') + opt('line', g.line ? '1' : '', [['', '整体渐变'], ['1', '每行渐变']]);
+      if (g.cm) h += `<div class="fm-prw" data-gc3="${k}"><span class="fm-pl">渐变中间色</span>${phCtl(g.cm === GD3 ? '' : g.cm, GD3)}</div>`;
+      h += `<div class="fm-prw" data-gc2="${k}"><span class="fm-pl">渐变终点色</span>${phCtl(g.c2 === GD2 ? '' : g.c2, GD2)}</div>` + gSlider('color', k, g);
+    }
+    return `<div class="fm-card" style="margin-top:.5em">${h}</div>`;
+  };
   function tabColor() {
     const A = S.colorFollow ? autoColors() : null;
     const eff = k => S.colors[k] || (A && A[k]) || '';
@@ -3129,7 +3227,13 @@
     }
     else if (a === 'sbcrs') { const r = t.closest('[data-sbc]'); if (r) { S.g[r.dataset.sbc].sbColor = ''; apply(); save(); render(); } }
     else if (a === 'rs') { const r = t.closest('.fm-p'); objOf(r)[r.dataset.p] = null; r.querySelector('input').value = ''; apply(); save(); }
-    else if (a === 'cgset') { const k = t.dataset.k, dir = t.dataset.v, g = gParse(S.colors[k]); S.colors[k] = dir ? gBuild(dir, g.dir ? g.c1 : GD1, g.dir ? g.c2 : GD2) : (g.dir ? (g.c1 === GD1 ? '' : g.c1) : g.c1); apply(); save(); render(); }
+    else if (a === 'cgset') { const k = t.dataset.k, dir = t.dataset.v, g = gParse(S.colors[k]); S.colors[k] = dir ? gBuild(Object.assign({}, g, { dir, c1: g.dir ? g.c1 : GD1, c2: g.dir ? g.c2 : GD2 })) : (g.dir ? (g.c1 === GD1 ? '' : g.c1) : g.c1); apply(); save(); render(); }
+    else if (a === 'gset') {
+      const k = t.dataset.k, g = gParse(S.colors[k]); if (!g.dir) return;
+      if (t.dataset.f === 'line') g.line = !!t.dataset.v;
+      else { const three = t.dataset.v === '3'; if (three === !!g.cm) return; g.cm = three ? GD3 : ''; g.p1 = g.p2 = null; }
+      S.colors[k] = gBuild(g); apply(); save(); render();
+    }
     else if (a === 'thauto') { S.th.auto = !S.th.auto; apply(); save(); render(); }
     else if (a === 'thcrs') { S.th[t.dataset.k] = ''; apply(); save(); render(); }
     else if (a === 'fmmode') { S.fmt.mode = S.fmt.mode === t.dataset.v ? '' : t.dataset.v; apply(); save(); render(); }
@@ -3227,7 +3331,7 @@
     else if (a === 'fxset') { const k = t.closest('.fm-ci').dataset.c; S.fx[k][t.dataset.f] = t.dataset.v; apply(); save(); render(); }
     else if (a === 'fxrs') {
       const k = t.closest('.fm-ci').dataset.c, f = S.fx[k], n = newFx();
-      const ks = t.dataset.w === 'line' ? ['line', 'lineColor', 'lpos', 'lth', 'loff', 'lbh', 'lpx', 'dsz', 'dpx', 'dgap', 'lround', 'lrad', 'open'] : ['mark', 'markColor', 'grad', 'markColor2', 'round', 'rad', 'mh', 'mpx', 'mwrap'];
+      const ks = t.dataset.w === 'line' ? ['line', 'lineColor', 'lpos', 'lth', 'loff', 'lbh', 'lpx', 'dsz', 'dpx', 'dgap', 'lround', 'lrad', 'open'] : ['mark', 'markColor', 'grad', 'markColor2', 'markColor3', 'g3', 'gp1', 'gp2', 'gline', 'round', 'rad', 'mh', 'mpx', 'mwrap'];
       ks.forEach(x => f[x] = n[x]); apply(); save(); render();
     }
     else if (a === 'fxcrs') { const r = t.closest('[data-fxk]'); S.fx[r.dataset.fx][FXC[r.dataset.fxk]] = ''; apply(); save(); render(); }
@@ -3370,6 +3474,18 @@
 
   SR.addEventListener('input', ev => {
     const el = ev.target;
+    if (el.dataset && el.dataset.gpos) {   /* 渐变范围滑动条 */
+      const box = el.closest('[data-gsl]'), k = box.dataset.k, mark = box.dataset.gsl === 'mark';
+      const g = mark ? markG(S.fx[k]) : gParse(S.colors[k]), rs = box.querySelectorAll('input[data-gpos]');
+      let a = +rs[0].value, b = rs[1] ? +rs[1].value : null;
+      if (b != null) { if (el.dataset.gpos === '1') a = Math.min(a, b - 10); else b = Math.max(b, a + 10); }
+      [g.p1, g.p2] = [...gPos(!!g.cm, a, b), null];
+      rs[0].value = g.p1; if (rs[1]) rs[1].value = g.p2;
+      if (mark) { S.fx[k].gp1 = g.p1; S.fx[k].gp2 = g.p2; } else S.colors[k] = gBuild(g);
+      box.querySelector('.fm-gbar').style.background = gCss(Object.assign({}, g, { dir: 'h' }));
+      box.querySelector('.fm-gtx').textContent = gShare(g);
+      updPvColor(k); liveApply(el); saveSoon(); return;
+    }
     if (el.dataset && el.dataset.fxn) { const r = el.closest('[data-fx]'); if (r) { const raw = el.value.trim().replace(/[－—–−﹣‐]/g, '-').replace(/[。，]/g, '.').replace(/[０-９]/g, c => String.fromCharCode(c.charCodeAt(0) - 65248)), v = raw === '' ? null : parseFloat(raw); S.fx[r.dataset.fx][el.dataset.fxn] = Number.isFinite(v) ? v : null; updPvColor(r.dataset.fx); liveApply(el); saveSoon(); } return; }
     const row = el.closest('.fm-p');
     if (row && row.dataset.p && el.type === 'number') {
@@ -3387,12 +3503,12 @@
     }
     const cc = el.closest('.fm-cc');
     if (cc) {
-      const cr = cc.closest('[data-fmc],[data-thc],[data-sbc],[data-fxk],[data-gc2],[data-c],[data-fc],[data-ballc],[data-ballb],[data-balld],[data-balldo],[data-balldb],[data-ballic]'); if (!cr) return;
+      const cr = cc.closest('[data-fmc],[data-thc],[data-sbc],[data-fxk],[data-gc2],[data-gc3],[data-c],[data-fc],[data-ballc],[data-ballb],[data-balld],[data-balldo],[data-balldb],[data-ballic]'); if (!cr) return;
       const dot = cc.querySelector('.fm-dot'), sw = cc.querySelector('input[type=color]'), hx = cc.querySelector('input.hx'); let v;
       if (el === sw) { v = sw.value; hx.value = v; }
       else {
         v = hx.value.trim();
-        if (v && !((cr.dataset.c || cr.dataset.fxk || cr.dataset.gc2 || cr.dataset.sbc || cr.dataset.thc || cr.dataset.fmc) ? P.CSS.supports('color', v) : parseC(v))) return;
+        if (v && !((cr.dataset.c || cr.dataset.fxk || cr.dataset.gc2 || cr.dataset.gc3 || cr.dataset.sbc || cr.dataset.thc || cr.dataset.fmc) ? P.CSS.supports('color', v) : parseC(v))) return;
         if (isHex6(v)) sw.value = v;
       }
       dot.classList.toggle('unset', !v); dot.style.background = v || '';
@@ -3400,8 +3516,9 @@
       else if (cr.dataset.thc) { S.th[cr.dataset.thc] = v; liveApply(el); }
       else if (cr.dataset.sbc) { S.g[cr.dataset.sbc].sbColor = v; liveApply(el); }
       else if (cr.dataset.fxk) { S.fx[cr.dataset.fx][FXC[cr.dataset.fxk]] = v; updPvColor(cr.dataset.fx); liveApply(el); }
-      else if (cr.dataset.gc2) { const k2 = cr.dataset.gc2, g2 = gParse(S.colors[k2]); if (!v) { dot.classList.remove('unset'); dot.style.background = GD2; } if (g2.dir) S.colors[k2] = gBuild(g2.dir, g2.c1, v || GD2); updPvColor(k2); liveApply(el); }
-      else if (cr.dataset.c) { const k1 = cr.dataset.c, g1 = gParse(S.colors[k1]); if (g1.dir && !v) { dot.classList.remove('unset'); dot.style.background = GD1; } S.colors[k1] = g1.dir ? gBuild(g1.dir, v || GD1, g1.c2) : v; updPvColor(k1); liveApply(el); }
+      else if (cr.dataset.gc2) { const k2 = cr.dataset.gc2, g2 = gParse(S.colors[k2]); if (!v) { dot.classList.remove('unset'); dot.style.background = GD2; } if (g2.dir) S.colors[k2] = gBuild(Object.assign(g2, { c2: v || GD2 })); updPvColor(k2); liveApply(el); }
+      else if (cr.dataset.gc3) { const k3 = cr.dataset.gc3, g3 = gParse(S.colors[k3]); if (!v) { dot.classList.remove('unset'); dot.style.background = GD3; } if (g3.cm) S.colors[k3] = gBuild(Object.assign(g3, { cm: v || GD3 })); updPvColor(k3); liveApply(el); }
+      else if (cr.dataset.c) { const k1 = cr.dataset.c, g1 = gParse(S.colors[k1]); if (g1.dir && !v) { dot.classList.remove('unset'); dot.style.background = GD1; } S.colors[k1] = g1.dir ? gBuild(Object.assign(g1, { c1: v || GD1 })) : v; updPvColor(k1); liveApply(el); }
       else if (cr.dataset.ballb) { S.ui.ballBorderColor = v; liveTheme(el); }
       else if (cr.dataset.balldb) { S.ui.ballDotBorderColor = v; liveTheme(el); }
       else if (cr.dataset.balld) { S.ui.ballDot = v; liveTheme(el); }
@@ -3409,6 +3526,8 @@
       else if (cr.dataset.ballic) { S.ui.ballIconColor = v; liveTheme(el); }
       else if (cr.dataset.ballc) { S.ui.ballColor = v; if (v && S.ui.ballFollow) { S.ui.ballFollow = false; const fsw = SR.querySelector('[data-act="ballfollow"]'); if (fsw) fsw.classList.remove('on'); } liveTheme(el); }
       else { S.ui.fc = v; liveTheme(el); }
+      { const card = cr.closest('.fm-card'), box = card && card.querySelector('[data-gsl]');
+        if (box) { const k = box.dataset.k, g = box.dataset.gsl === 'mark' ? markG(S.fx[k]) : gParse(S.colors[k]); if (g.c1) box.querySelector('.fm-gbar').style.background = gCss(Object.assign({}, g, { dir: 'h' })); } }
       saveSoon(); return;
     }
     if (el.id === 'fm-bgc') {
@@ -3437,6 +3556,7 @@
   SR.addEventListener('change', ev => {
     const el = ev.target;
     flushPend();
+    if (el.dataset && el.dataset.gpos) { apply(); save(); return; }
     if (el.id === 'fm-src') { S.pv.src = el.value; save(); return; }
     if (el.id === 'fm-tgt') { S.pv.tgt = el.value; save(); return; }
     /* 面板大小 / 悬浮球：输入完成后再生效，留空即默认 */
@@ -3835,6 +3955,7 @@
     try { doc.querySelectorAll('[data-fm-sc]').forEach(scRestore); } catch (x) {}
     try { clearTimeout(tpT); tpClear(); } catch (x) {}
     try { dcClr(); } catch (x) {}
+    try { gwClr(); } catch (x) {}
     try { extUnpin(); doc.querySelectorAll('[data-fm-ext]').forEach(e => e.removeAttribute('data-fm-ext')); ['data-fm-bar', 'data-fm-barb', 'data-fm-bara'].forEach(k => doc.querySelectorAll(`[${k}]`).forEach(e => e.removeAttribute(k))); doc.querySelectorAll('[data-fm-sbm]').forEach(e => e.removeAttribute('data-fm-sbm')); doc.querySelectorAll('[data-fm-th]').forEach(e => e.removeAttribute('data-fm-th')); doc.querySelectorAll('[data-fm-thb]').forEach(e => e.removeAttribute('data-fm-thb')); thClr(doc); doc.querySelectorAll('#chat iframe').forEach(f => { try { const d = f.contentDocument, st = d.getElementById('fm-ifr-style'); if (st) st.remove(); thClr(d); d.querySelectorAll('[data-fm-ith]').forEach(e => e.removeAttribute('data-fm-ith')); } catch (x) {} }); } catch (x) {}
     faces.forEach(f => { try { doc.fonts.delete(f); } catch (x) {} });
     doc.documentElement.removeAttribute('data-fm');
